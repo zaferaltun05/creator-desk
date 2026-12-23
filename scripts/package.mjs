@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
-const version = '1.0.0';
+const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+const version = pkg.version;
 const releaseDir = path.join(root, 'releases', `v${version}`);
 const zipPath = path.join(releaseDir, `CreatorDesk-v${version}-portable.zip`);
 const sumsPath = path.join(releaseDir, 'SHA256SUMS.txt');

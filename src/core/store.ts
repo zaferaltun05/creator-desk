@@ -6,6 +6,37 @@ import path from 'node:path';
 export const STAGES = ['Idea', 'Scripting', 'Filming', 'Editing', 'Ready', 'Published'] as const;
 export type Stage = (typeof STAGES)[number];
 
+export const SHOT_SECTIONS = ['hook', 'body', 'cta'] as const;
+export type ShotSection = (typeof SHOT_SECTIONS)[number];
+
+export const SHOT_TYPES = ['A-Roll', 'B-Roll', 'Screen', 'Audio', 'Overlay'] as const;
+export type ShotType = (typeof SHOT_TYPES)[number];
+
+export const SPONSOR_STATUSES = ['Lead', 'Contracted', 'DraftSent', 'Approved', 'Paid'] as const;
+export type SponsorStatus = (typeof SPONSOR_STATUSES)[number];
+
+export const PUBLISH_CHECKLIST_TEMPLATES: Record<string, string[]> = {
+  'YouTube 16:9 Launch': [
+    'Verify 16:9 thumbnail contrast at 320px mobile width',
+    'Normalize spoken audio to -14 LUFS integrated',
+    'Add chapter timestamps & pinned comment CTA',
+    'Review captions/subtitles for proper nouns & timing',
+    'Check end-screen & card placements',
+  ],
+  'Short-Form Vertical': [
+    'Verify 9:16 safe zones (no text under bottom UI overlay)',
+    'Hook visually within first 1.5 seconds',
+    'Burn-in high-contrast captions',
+    'Confirm loud & clear audio peak (-1 dBTP)',
+  ],
+  'Sponsored Video QC': [
+    'Confirm sponsor talking points & disclosure banner',
+    'Send private unlisted preview link to brand contact',
+    'Verify tracked UTM link & promo code in description',
+    'Record invoice sent & payment due date',
+  ],
+};
+
 export interface ContentProject {
   id: string;
   title: string;
@@ -54,6 +85,62 @@ export interface MediaAsset {
   indexedUtc: string;
 }
 
+export interface ShotItem {
+  id: string;
+  projectId: string;
+  sectionKey: ShotSection;
+  shotType: ShotType;
+  description: string;
+  cameraNote: string;
+  durationSec: number;
+  completed: boolean;
+  sortOrder: number;
+  createdUtc: string;
+}
+
+export interface SponsorDeal {
+  id: string;
+  projectId: string;
+  brand: string;
+  deliverable: string;
+  status: SponsorStatus;
+  feeAmount: number;
+  expenseAmount: number;
+  currency: string;
+  dueDate: string;
+  notes: string;
+  createdUtc: string;
+}
+
+export interface ChecklistItem {
+  id: string;
+  projectId: string;
+  templateName: string;
+  label: string;
+  completed: boolean;
+  sortOrder: number;
+}
+
+export interface FinanceSummary {
+  totalContracted: number;
+  totalPaid: number;
+  totalExpenses: number;
+  netProjected: number;
+  dealCount: number;
+}
+
+export interface StudioSnapshot {
+  format: 'creatordesk-backup-v1';
+  exportedUtc: string;
+  projects: ContentProject[];
+  ideas: IdeaItem[];
+  templates: PromptTemplate[];
+  media: MediaAsset[];
+  shots: ShotItem[];
+  sponsors: SponsorDeal[];
+  checklists: ChecklistItem[];
+}
+
 export function estimateSpokenDuration(text: string, wpm = 145): { wordCount: number; seconds: number } {
   const words = text.trim() ? text.trim().split(/\s+/).length : 0;
   const seconds = Math.round((words / Math.max(80, wpm)) * 60);
@@ -90,7 +177,6 @@ export function checkPlatformSpec(
     return { status: 'Warning', note: `Prefer 1080x1350 (4:5) or 1080x1080, got ${widthPx}x${heightPx}` };
   }
 
-  // Default: YouTube 16:9
   const target169 = 16 / 9;
   if (Math.abs(ratio - target169) < 0.03 && widthPx >= 1280 && heightPx >= 720) {
     return { status: 'Pass', note: `16:9 widescreen HD (${widthPx}x${heightPx})` };
@@ -153,6 +239,42 @@ export class CreatorDeskStore {
         spec_note TEXT NOT NULL,
         indexed_utc TEXT NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS shots (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        section_key TEXT NOT NULL DEFAULT 'body',
+        shot_type TEXT NOT NULL DEFAULT 'B-Roll',
+        description TEXT NOT NULL,
+        camera_note TEXT NOT NULL DEFAULT '',
+        duration_sec INTEGER NOT NULL DEFAULT 5,
+        completed INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 1,
+        created_utc TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS sponsors (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL DEFAULT '',
+        brand TEXT NOT NULL,
+        deliverable TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'Lead',
+        fee_amount REAL NOT NULL DEFAULT 0,
+        expense_amount REAL NOT NULL DEFAULT 0,
+        currency TEXT NOT NULL DEFAULT 'USD',
+        due_date TEXT NOT NULL DEFAULT '',
+        notes TEXT NOT NULL DEFAULT '',
+        created_utc TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS checklist_items (
+        id TEXT PRIMARY KEY,
+        project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        template_name TEXT NOT NULL DEFAULT 'Custom',
+        label TEXT NOT NULL,
+        completed INTEGER NOT NULL DEFAULT 0,
+        sort_order INTEGER NOT NULL DEFAULT 1
+      );
     `);
 
     if (this.listTemplates().length === 0) {
@@ -191,6 +313,7 @@ export class CreatorDeskStore {
   }
 
   addProject(input: {
+    id?: string;
     title: string;
     platform?: string;
     status?: Stage;
@@ -200,12 +323,13 @@ export class CreatorDeskStore {
     cta?: string;
     hashtags?: string;
     promptNotes?: string;
+    createdUtc?: string;
   }): ContentProject {
     const title = (input.title || '').trim();
     if (!title) throw new Error('Project title is required.');
     const status: Stage = STAGES.includes(input.status as Stage) ? (input.status as Stage) : 'Idea';
-    const id = `prj-${crypto.randomBytes(4).toString('hex')}`;
-    const now = new Date().toISOString();
+    const id = input.id?.trim() || `prj-${crypto.randomBytes(4).toString('hex')}`;
+    const now = input.createdUtc || new Date().toISOString();
     this.db
       .prepare(
         `INSERT INTO projects (id, title, platform, status, scheduled_date, hook, body, cta, hashtags, prompt_notes, created_utc)
@@ -302,6 +426,7 @@ export class CreatorDeskStore {
     };
   }
 
+  // --- Ideas ---
   addIdea(title: string, platform: string, hookNote: string, impactScore = 4, effortScore = 2): IdeaItem {
     if (!title.trim()) throw new Error('Idea title is required.');
     const id = `idea-${crypto.randomBytes(4).toString('hex')}`;
@@ -343,6 +468,7 @@ export class CreatorDeskStore {
     }));
   }
 
+  // --- Templates ---
   addTemplate(kind: string, name: string, platform: string, body: string): PromptTemplate {
     if (!name.trim()) throw new Error('Template name is required.');
     const id = `tpl-${crypto.randomBytes(4).toString('hex')}`;
@@ -363,6 +489,7 @@ export class CreatorDeskStore {
     }));
   }
 
+  // --- Media Assets ---
   addMediaAsset(input: {
     projectId: string;
     fileName: string;
@@ -401,6 +528,212 @@ export class CreatorDeskStore {
     }));
   }
 
+  // --- Shot-List & B-Roll Checklist ---
+  addShot(input: {
+    projectId: string;
+    sectionKey?: ShotSection;
+    shotType?: ShotType;
+    description: string;
+    cameraNote?: string;
+    durationSec?: number;
+    completed?: boolean;
+  }): ShotItem {
+    if (!this.getProject(input.projectId)) throw new Error('Project not found.');
+    const desc = (input.description || '').trim();
+    if (!desc) throw new Error('Shot description is required.');
+    const sectionKey: ShotSection = SHOT_SECTIONS.includes(input.sectionKey as ShotSection) ? (input.sectionKey as ShotSection) : 'body';
+    const shotType: ShotType = SHOT_TYPES.includes(input.shotType as ShotType) ? (input.shotType as ShotType) : 'B-Roll';
+    const dur = Math.max(1, Math.min(3600, Math.round(Number(input.durationSec) || 5)));
+    const nextOrder = this.listShots(input.projectId).length + 1;
+    const id = `sht-${crypto.randomBytes(4).toString('hex')}`;
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO shots (id, project_id, section_key, shot_type, description, camera_note, duration_sec, completed, sort_order, created_utc)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(id, input.projectId, sectionKey, shotType, desc, (input.cameraNote || '').trim(), dur, input.completed ? 1 : 0, nextOrder, now);
+    return this.listShots(input.projectId).find((s) => s.id === id)!;
+  }
+
+  updateShot(id: string, patch: Partial<{ completed: boolean; description: string; cameraNote: string; shotType: ShotType; sectionKey: ShotSection; durationSec: number }>): ShotItem | null {
+    const cur = this.listShots().find((s) => s.id === id);
+    if (!cur) return null;
+    const nextSection = patch.sectionKey && SHOT_SECTIONS.includes(patch.sectionKey) ? patch.sectionKey : cur.sectionKey;
+    const nextType = patch.shotType && SHOT_TYPES.includes(patch.shotType) ? patch.shotType : cur.shotType;
+    const nextDur = patch.durationSec !== undefined ? Math.max(1, Math.min(3600, Math.round(Number(patch.durationSec)))) : cur.durationSec;
+    this.db
+      .prepare('UPDATE shots SET section_key = ?, shot_type = ?, description = ?, camera_note = ?, duration_sec = ?, completed = ? WHERE id = ?')
+      .run(
+        nextSection,
+        nextType,
+        patch.description?.trim() || cur.description,
+        patch.cameraNote !== undefined ? patch.cameraNote.trim() : cur.cameraNote,
+        nextDur,
+        patch.completed !== undefined ? (patch.completed ? 1 : 0) : (cur.completed ? 1 : 0),
+        id
+      );
+    return this.listShots().find((s) => s.id === id) || null;
+  }
+
+  deleteShot(id: string): boolean {
+    return Number(this.db.prepare('DELETE FROM shots WHERE id = ?').run(id).changes) > 0;
+  }
+
+  listShots(projectId?: string): ShotItem[] {
+    const rows = (
+      projectId
+        ? this.db.prepare('SELECT * FROM shots WHERE project_id = ? ORDER BY sort_order ASC, created_utc ASC').all(projectId)
+        : this.db.prepare('SELECT * FROM shots ORDER BY sort_order ASC, created_utc ASC').all()
+    ) as Record<string, unknown>[];
+    return rows.map((r) => ({
+      id: String(r.id),
+      projectId: String(r.project_id),
+      sectionKey: String(r.section_key) as ShotSection,
+      shotType: String(r.shot_type) as ShotType,
+      description: String(r.description),
+      cameraNote: String(r.camera_note || ''),
+      durationSec: Number(r.duration_sec),
+      completed: Number(r.completed) === 1,
+      sortOrder: Number(r.sort_order),
+      createdUtc: String(r.created_utc),
+    }));
+  }
+
+  // --- Sponsorships & Revenue/Budget ---
+  addSponsor(input: {
+    projectId?: string;
+    brand: string;
+    deliverable: string;
+    status?: SponsorStatus;
+    feeAmount?: number;
+    expenseAmount?: number;
+    currency?: string;
+    dueDate?: string;
+    notes?: string;
+  }): SponsorDeal {
+    const brand = (input.brand || '').trim();
+    const deliverable = (input.deliverable || '').trim();
+    if (!brand) throw new Error('Sponsor brand is required.');
+    if (!deliverable) throw new Error('Deliverable description is required.');
+    const fee = Math.max(0, Number(input.feeAmount) || 0);
+    const exp = Math.max(0, Number(input.expenseAmount) || 0);
+    const status: SponsorStatus = SPONSOR_STATUSES.includes(input.status as SponsorStatus) ? (input.status as SponsorStatus) : 'Lead';
+    const currency = ((input.currency || 'USD').trim().toUpperCase().slice(0, 6)) || 'USD';
+    const id = `spn-${crypto.randomBytes(4).toString('hex')}`;
+    const now = new Date().toISOString();
+    this.db
+      .prepare(
+        `INSERT INTO sponsors (id, project_id, brand, deliverable, status, fee_amount, expense_amount, currency, due_date, notes, created_utc)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(id, (input.projectId || '').trim(), brand, deliverable, status, fee, exp, currency, (input.dueDate || '').trim(), (input.notes || '').trim(), now);
+    return this.listSponsors().find((s) => s.id === id)!;
+  }
+
+  updateSponsor(id: string, patch: Partial<{ status: SponsorStatus; feeAmount: number; expenseAmount: number; deliverable: string; dueDate: string; notes: string }>): SponsorDeal | null {
+    const cur = this.listSponsors().find((s) => s.id === id);
+    if (!cur) return null;
+    const nextStatus = patch.status && SPONSOR_STATUSES.includes(patch.status) ? patch.status : cur.status;
+    this.db
+      .prepare('UPDATE sponsors SET status = ?, fee_amount = ?, expense_amount = ?, deliverable = ?, due_date = ?, notes = ? WHERE id = ?')
+      .run(
+        nextStatus,
+        patch.feeAmount !== undefined ? Math.max(0, Number(patch.feeAmount)) : cur.feeAmount,
+        patch.expenseAmount !== undefined ? Math.max(0, Number(patch.expenseAmount)) : cur.expenseAmount,
+        patch.deliverable?.trim() || cur.deliverable,
+        patch.dueDate !== undefined ? patch.dueDate.trim() : cur.dueDate,
+        patch.notes !== undefined ? patch.notes.trim() : cur.notes,
+        id
+      );
+    return this.listSponsors().find((s) => s.id === id) || null;
+  }
+
+  deleteSponsor(id: string): boolean {
+    return Number(this.db.prepare('DELETE FROM sponsors WHERE id = ?').run(id).changes) > 0;
+  }
+
+  listSponsors(): SponsorDeal[] {
+    const rows = this.db.prepare('SELECT * FROM sponsors ORDER BY due_date ASC, created_utc DESC').all() as Record<string, unknown>[];
+    return rows.map((r) => ({
+      id: String(r.id),
+      projectId: String(r.project_id || ''),
+      brand: String(r.brand),
+      deliverable: String(r.deliverable),
+      status: String(r.status) as SponsorStatus,
+      feeAmount: Number(r.fee_amount),
+      expenseAmount: Number(r.expense_amount),
+      currency: String(r.currency || 'USD'),
+      dueDate: String(r.due_date || ''),
+      notes: String(r.notes || ''),
+      createdUtc: String(r.created_utc),
+    }));
+  }
+
+  getFinanceSummary(): FinanceSummary {
+    const deals = this.listSponsors();
+    let totalContracted = 0;
+    let totalPaid = 0;
+    let totalExpenses = 0;
+    for (const d of deals) {
+      if (d.status !== 'Lead') totalContracted += d.feeAmount;
+      if (d.status === 'Paid') totalPaid += d.feeAmount;
+      totalExpenses += d.expenseAmount;
+    }
+    return {
+      totalContracted: Math.round(totalContracted * 100) / 100,
+      totalPaid: Math.round(totalPaid * 100) / 100,
+      totalExpenses: Math.round(totalExpenses * 100) / 100,
+      netProjected: Math.round((totalContracted - totalExpenses) * 100) / 100,
+      dealCount: deals.length,
+    };
+  }
+
+  // --- Publish Checklist Templates ---
+  applyChecklistTemplate(projectId: string, templateName: string): ChecklistItem[] {
+    if (!this.getProject(projectId)) throw new Error('Project not found.');
+    const items = PUBLISH_CHECKLIST_TEMPLATES[templateName];
+    if (!items) throw new Error(`Unknown checklist template: ${templateName}`);
+    const existing = this.listChecklistItems(projectId);
+    let order = existing.length + 1;
+    const stmt = this.db.prepare(
+      'INSERT INTO checklist_items (id, project_id, template_name, label, completed, sort_order) VALUES (?, ?, ?, ?, 0, ?)'
+    );
+    for (const label of items) {
+      if (existing.some((e) => e.label === label)) continue;
+      stmt.run(`chk-${crypto.randomBytes(4).toString('hex')}`, projectId, templateName, label, order++);
+    }
+    return this.listChecklistItems(projectId);
+  }
+
+  toggleChecklistItem(id: string): ChecklistItem | null {
+    const cur = this.listChecklistItems().find((c) => c.id === id);
+    if (!cur) return null;
+    this.db.prepare('UPDATE checklist_items SET completed = ? WHERE id = ?').run(cur.completed ? 0 : 1, id);
+    return this.listChecklistItems().find((c) => c.id === id) || null;
+  }
+
+  deleteChecklistItem(id: string): boolean {
+    return Number(this.db.prepare('DELETE FROM checklist_items WHERE id = ?').run(id).changes) > 0;
+  }
+
+  listChecklistItems(projectId?: string): ChecklistItem[] {
+    const rows = (
+      projectId
+        ? this.db.prepare('SELECT * FROM checklist_items WHERE project_id = ? ORDER BY sort_order ASC').all(projectId)
+        : this.db.prepare('SELECT * FROM checklist_items ORDER BY sort_order ASC').all()
+    ) as Record<string, unknown>[];
+    return rows.map((r) => ({
+      id: String(r.id),
+      projectId: String(r.project_id),
+      templateName: String(r.template_name),
+      label: String(r.label),
+      completed: Number(r.completed) === 1,
+      sortOrder: Number(r.sort_order),
+    }));
+  }
+
+  // --- Export & Backup/Restore ---
   exportScheduleCsv(): string {
     const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
     const header = ['ID', 'Title', 'Platform', 'Status', 'ScheduledDate', 'WordCount', 'EstDurationSec'];
@@ -411,6 +744,95 @@ export class CreatorDeskStore {
     return '\uFEFF' + lines.join('\r\n') + '\r\n';
   }
 
+  exportSnapshot(): StudioSnapshot {
+    return {
+      format: 'creatordesk-backup-v1',
+      exportedUtc: new Date().toISOString(),
+      projects: this.listProjects(),
+      ideas: this.listIdeas(),
+      templates: this.listTemplates(),
+      media: this.listMediaAssets(),
+      shots: this.listShots(),
+      sponsors: this.listSponsors(),
+      checklists: this.listChecklistItems(),
+    };
+  }
+
+  importSnapshot(
+    snapshot: StudioSnapshot,
+    mode: 'replace' | 'merge' = 'replace'
+  ): { restoredProjects: number; restoredShots: number; restoredSponsors: number; restoredChecklists: number } {
+    if (!snapshot || snapshot.format !== 'creatordesk-backup-v1' || !Array.isArray(snapshot.projects)) {
+      throw new Error('Invalid CreatorDesk backup snapshot format.');
+    }
+
+    this.db.exec('BEGIN TRANSACTION');
+    try {
+      if (mode === 'replace') {
+        this.db.exec('DELETE FROM checklist_items; DELETE FROM shots; DELETE FROM media_assets; DELETE FROM sponsors; DELETE FROM ideas; DELETE FROM projects;');
+      }
+
+      const insProj = this.db.prepare(
+        `INSERT OR REPLACE INTO projects (id, title, platform, status, scheduled_date, hook, body, cta, hashtags, prompt_notes, created_utc)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      for (const p of snapshot.projects) {
+        insProj.run(p.id, p.title, p.platform, p.status, p.scheduledDate || '', p.hook || '', p.body || '', p.cta || '', p.hashtags || '', p.promptNotes || '', p.createdUtc || new Date().toISOString());
+      }
+
+      const insIdea = this.db.prepare(
+        `INSERT OR REPLACE INTO ideas (id, title, platform, hook_note, impact_score, effort_score, promoted_project_id, created_utc)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      for (const i of snapshot.ideas || []) {
+        insIdea.run(i.id, i.title, i.platform, i.hookNote || '', i.impactScore || 4, i.effortScore || 2, i.promotedProjectId || '', i.createdUtc || new Date().toISOString());
+      }
+
+      const insMedia = this.db.prepare(
+        `INSERT OR REPLACE INTO media_assets (id, project_id, file_name, media_type, width_px, height_px, size_bytes, spec_status, spec_note, indexed_utc)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      for (const m of snapshot.media || []) {
+        insMedia.run(m.id, m.projectId, m.fileName, m.mediaType, m.widthPx, m.heightPx, m.sizeBytes, m.specStatus, m.specNote, m.indexedUtc || new Date().toISOString());
+      }
+
+      const insShot = this.db.prepare(
+        `INSERT OR REPLACE INTO shots (id, project_id, section_key, shot_type, description, camera_note, duration_sec, completed, sort_order, created_utc)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      for (const s of snapshot.shots || []) {
+        insShot.run(s.id, s.projectId, s.sectionKey, s.shotType, s.description, s.cameraNote || '', s.durationSec || 5, s.completed ? 1 : 0, s.sortOrder || 1, s.createdUtc || new Date().toISOString());
+      }
+
+      const insSponsor = this.db.prepare(
+        `INSERT OR REPLACE INTO sponsors (id, project_id, brand, deliverable, status, fee_amount, expense_amount, currency, due_date, notes, created_utc)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      for (const sp of snapshot.sponsors || []) {
+        insSponsor.run(sp.id, sp.projectId || '', sp.brand, sp.deliverable, sp.status, sp.feeAmount || 0, sp.expenseAmount || 0, sp.currency || 'USD', sp.dueDate || '', sp.notes || '', sp.createdUtc || new Date().toISOString());
+      }
+
+      const insChk = this.db.prepare(
+        `INSERT OR REPLACE INTO checklist_items (id, project_id, template_name, label, completed, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?)`
+      );
+      for (const c of snapshot.checklists || []) {
+        insChk.run(c.id, c.projectId, c.templateName || 'Custom', c.label, c.completed ? 1 : 0, c.sortOrder || 1);
+      }
+
+      this.db.exec('COMMIT');
+      return {
+        restoredProjects: snapshot.projects.length,
+        restoredShots: (snapshot.shots || []).length,
+        restoredSponsors: (snapshot.sponsors || []).length,
+        restoredChecklists: (snapshot.checklists || []).length,
+      };
+    } catch (err) {
+      this.db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
   seedSampleStudio(): void {
     if (this.listProjects().length > 0) return;
     const p1 = this.addProject({
@@ -419,7 +841,7 @@ export class CreatorDeskStore {
       status: 'Editing',
       scheduledDate: '2026-12-26',
       hook: 'What if your entire video studio ran locally with zero subscriptions and zero OAuth risks?',
-      body: 'Today we walk through planning our content calendar, drafting structured scripts with live spoken timing, and checking every export resolution offline.',
+      body: '[Setup] Today we walk through planning our content calendar and drafting structured scripts with live spoken timing.\n[Walkthrough] Watch how teleprompter cues, shot-lists, and offline resolution checks lock together without cloud lag.',
       cta: 'Download the open-source checklist in the description and share your setup below.',
       hashtags: '#localfirst #opensource #creatorworkflow',
       promptNotes: 'Keep B-roll cuts under 4 seconds during the hardware overview.',
@@ -440,7 +862,7 @@ export class CreatorDeskStore {
       status: 'Ready',
       scheduledDate: '2026-12-29',
       hook: '5 offline tools that replaced $60/month in creator subscriptions.',
-      body: 'Slide 1: Storyboard calendar. Slide 2: Script WPM timer. Slide 3: Batch renamer.',
+      body: 'Slide 1: Storyboard calendar. Slide 2: Script WPM timer. Slide 3: Shot-list & B-roll tracker.',
       cta: 'Bookmark for Q1 planning.',
       hashtags: '#instagramcarousel #indiecreator',
     });
@@ -460,5 +882,21 @@ export class CreatorDeskStore {
     this.addMediaAsset({ projectId: p1.id, fileName: 'yt_thumb_v2.png', mediaType: 'image', widthPx: 1920, heightPx: 1080, sizeBytes: 482000 });
     this.addMediaAsset({ projectId: p2.id, fileName: 'reel_lighting_cut.mp4', mediaType: 'video', widthPx: 1080, heightPx: 1920, sizeBytes: 18400000 });
     this.addMediaAsset({ projectId: p3.id, fileName: 'ig_slide_01.png', mediaType: 'image', widthPx: 1080, heightPx: 1350, sizeBytes: 315000 });
+
+    // Shots for p1
+    this.addShot({ projectId: p1.id, sectionKey: 'hook', shotType: 'A-Roll', description: 'Desk wide shot with warm key light', cameraNote: '24mm f/2.0', durationSec: 6, completed: true });
+    this.addShot({ projectId: p1.id, sectionKey: 'body', shotType: 'B-Roll', description: 'Close-up keyboard typing on local studio UI', cameraNote: '50mm macro 60fps', durationSec: 4, completed: true });
+    this.addShot({ projectId: p1.id, sectionKey: 'body', shotType: 'Screen', description: 'Teleprompter mirror mode screen capture', cameraNote: '1080p60 lossless', durationSec: 8, completed: false });
+    this.addShot({ projectId: p1.id, sectionKey: 'cta', shotType: 'Overlay', description: 'Lower-third GitHub repo card', cameraNote: 'Alpha PNG', durationSec: 5, completed: false });
+
+    // Sponsors
+    this.addSponsor({ projectId: p1.id, brand: 'NordicAudio Labs', deliverable: '60s mid-roll integration + pinned link', status: 'Approved', feeAmount: 1200, expenseAmount: 140, currency: 'USD', dueDate: '2026-12-26', notes: 'Mention low-noise preamp.' });
+    this.addSponsor({ projectId: p2.id, brand: 'LumaKey Studio', deliverable: 'Softbox lighting mention in TikTok', status: 'Paid', feeAmount: 450, expenseAmount: 35, currency: 'USD', dueDate: '2026-12-27', notes: 'Invoice #1042 settled.' });
+
+    // Checklist for p1
+    this.applyChecklistTemplate(p1.id, 'YouTube 16:9 Launch');
+    const chk = this.listChecklistItems(p1.id);
+    if (chk[0]) this.toggleChecklistItem(chk[0].id);
+    if (chk[1]) this.toggleChecklistItem(chk[1].id);
   }
 }

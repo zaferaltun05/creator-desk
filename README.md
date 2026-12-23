@@ -1,43 +1,60 @@
-# CreatorDesk — Editorial Storyboard
+<p align="center">
+  <img src="assets/logo.svg" alt="CreatorDesk Logo" width="84" />
+</p>
 
-> Local-first, account-free production workspace for video creators built with **TypeScript**, **Node.js**, and **SQLite** — Kanban production pipeline, content calendar, ideas backlog, Hook/Body/CTA script editor with live WPM timing, local media spec checks, and CSV schedule export.
+<h1 align="center">CreatorDesk</h1>
 
-Türkçe dokümantasyon: [README.tr.md](README.tr.md)
+<p align="center">
+  <strong>Local-first Editorial Storyboard &amp; Production Studio for Content Creators</strong><br />
+  Teleprompter · Shot-List &amp; B-Roll · Sponsorship Revenue · iCalendar (.ics) · Verified ZIP Backup
+</p>
 
-![CreatorDesk Light UI (English)](docs/screenshots/creatordesk-light-en.png)
+<p align="center">
+  <a href="README.tr.md">Türkçe Dokümantasyon</a> ·
+  <a href="docs/ARCHITECTURE.md">Architecture</a> ·
+  <a href="docs/USER_GUIDE.md">User Guide</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
 
-## Why CreatorDesk?
-Creators often juggle paid cloud SaaS schedulers, scattered script files, and risky social-media OAuth logins. **CreatorDesk** runs 100% locally with **zero social-media APIs, zero OAuth tokens, and zero third-party runtime dependencies**:
-- **6-Stage Production Kanban:** Move content projects across `Idea → Scripting → Filming → Editing → Ready → Published` with platform filters (`YouTube`, `TikTok`, `Instagram`).
-- **Content Calendar & CSV Export:** Schedule publish dates and export UTF-8 BOM CSV reports ready for Excel.
-- **Ideas Backlog with 1-Click Promotion:** Capture hooks and impact/effort scores, then promote directly to a Scripting project.
-- **Structured Script & Prompt Workspace:** Draft `Hook`, `Body`, `CTA`, and hashtags with live word count and spoken-duration WPM estimation.
-- **Platform Dimension Spec Checker:** Validates YouTube (`16:9`), TikTok/Shorts/Reels (`9:16`), and Instagram (`4:5` / `1:1`) asset specs locally.
-- **Bilingual & Dual Theme:** English (default) and Turkish (`EN` / `TR`), Warm Sandstone Light (default) and Cocoa Charcoal Dark themes.
+---
 
-![CreatorDesk Dark UI (Turkish)](docs/screenshots/creatordesk-dark-tr.png)
+## Screenshots
+
+| Light Mode (EN) — Kanban, Shot-List &amp; Sponsorship Revenue | Full-Screen Teleprompter Studio |
+|---|---|
+| ![CreatorDesk Light EN](docs/screenshots/creatordesk-light-en.png) | ![CreatorDesk Teleprompter](docs/screenshots/creatordesk-teleprompter-en.png) |
+
+| Dark Mode (TR) — Localized Studio |
+|---|
+| ![CreatorDesk Dark TR](docs/screenshots/creatordesk-dark-tr.png) |
+
+## Key Features (v1.1.0)
+
+- **Full-Screen Teleprompter Studio:** Parses `Hook`, `[Section]` Body cues, and `CTA` into timed blocks with adjustable WPM (`80–260`), font size (`28–64px`), beam-splitter **Mirror Mode** (`scaleX(-1)`), live elapsed/total timer, active section highlight, and keyboard shortcuts (`Space`, `↑`/`↓`, `M`, `R`, `Esc`).
+- **Shot-List & B-Roll Checklist:** Attach `A-Roll`, `B-Roll`, `Screen`, `Audio`, and `Overlay` shots directly to script sections with camera notes, durations, and completion progress.
+- **Sponsorships & Studio Revenue:** Manage brand deliverables (`Lead` -> `Contracted` -> `DraftSent` -> `Approved` -> `Paid`), fees, production expenses, due dates, and automatic Net Profit KPIs.
+- **Publish Checklist Templates:** One-click launch checklists (`YouTube 16:9 Launch`, `Short-Form Vertical`, `Sponsored Video QC`).
+- **Kanban Pipeline & Content Calendar:** 6-stage pipeline (`Idea` -> `Scripting` -> `Filming` -> `Editing` -> `Ready` -> `Published`), platform filters, ideas backlog promotion, and local media resolution/aspect-ratio spec checker.
+- **RFC 5545 `.ics` Calendar & Verified ZIP Backup/Restore:** Export scheduled projects & sponsor deadlines to any calendar app (`.ics`) or export/restore the entire studio via SHA-256 & CRC-32 verified `.zip` / `.json` backups.
+- **Zero Dependencies & Privacy-First:** Runs on Node.js 24+ (`node:sqlite`, `node:zlib`) on `127.0.0.1` with Host/Origin CSRF guards, EN/TR 100% key parity, and Light/Dark themes.
 
 ## Quick Start
-```powershell
-npm test
-node src/server/index.ts --port 43240 --seed-sample
-```
 
-## Packaging & Smoke Test
-```powershell
+```bash
+# Start local studio on http://127.0.0.1:43240 (with sample studio data)
+node src/server/index.ts --seed-sample
+
+# Run 51 unit & integration tests
+npm test
+
+# Run real headless Edge/Chrome browser E2E UI verification
+npm run e2e
+
+# Build portable release archive + SHA256SUMS.txt and run empty-dir smoke test
 npm run package
 npm run smoke
 ```
 
-## Documentation
-- [Architecture](docs/ARCHITECTURE.md)
-- [User Guide](docs/USER_GUIDE.md)
-- [Known Limitations](docs/KNOWN_LIMITATIONS.md)
-- [Publish Checklist](docs/PUBLISH.md)
-- [Security Policy](SECURITY.md)
-- [Contributing](CONTRIBUTING.md)
-- [Changelog](CHANGELOG.md)
-- [Third-Party Notices](THIRD_PARTY_NOTICES.md)
-
 ## License
-[MIT](LICENSE)
+
+MIT — see [LICENSE](LICENSE).

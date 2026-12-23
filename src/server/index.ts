@@ -29,7 +29,7 @@ server.listen(port, '127.0.0.1', async () => {
     try {
       const r = await fetch(`${url}/api/state`);
       const data = (await r.json()) as { version?: string };
-      if (!r.ok || data.version !== '1.0.0') throw new Error('Self-check failed');
+      if (!r.ok || data.version !== '1.1.0') throw new Error('Self-check failed');
       console.log('CREATORDESK_SELF_CHECK_OK');
       server.close();
       store.close();

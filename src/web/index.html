@@ -13,12 +13,16 @@
       <img src="/logo.svg" alt="CreatorDesk Logo" class="brand-logo" />
       <div>
         <h1 data-i18n="appTitle">CreatorDesk</h1>
-        <p class="subtitle" data-i18n="appSubtitle">Editorial Storyboard · Local Content Calendar, Scripts & Media Studio</p>
+        <p class="subtitle" data-i18n="appSubtitle">Editorial Storyboard · Teleprompter, Shot-List, Sponsors &amp; Local Studio</p>
       </div>
     </div>
     <div class="topbar-actions">
       <button id="btnSeedSample" class="btn btn-secondary" data-i18n="btnSeedSample">Load Sample Studio</button>
       <a href="/api/export.csv" download class="btn btn-secondary" data-i18n="btnExportCsv">Export CSV</a>
+      <a id="btnExportIcs" href="/api/export.ics" download class="btn btn-secondary" data-i18n="btnExportIcs">Export .ics</a>
+      <a id="btnBackupZip" href="/api/backup.zip" download class="btn btn-secondary" data-i18n="btnBackupZip">Backup ZIP</a>
+      <button id="btnRestoreZip" class="btn btn-secondary" data-i18n="btnRestoreZip">Restore ZIP</button>
+      <input id="restoreZipInput" type="file" accept=".zip" class="hidden" />
       <button id="btnNewProject" class="btn btn-primary" data-i18n="btnNewProject">+ New Project</button>
       <div class="pill-group">
         <button id="btnLang" class="btn-pill">EN</button>
@@ -45,14 +49,24 @@
   <main class="lower-grid">
     <section class="card">
       <div class="section-head">
-        <h2 data-i18n="scriptTitle">Script & Prompt Workspace</h2>
-        <span id="scriptStats" class="mono muted"></span>
+        <h2 data-i18n="scriptTitle">Script, Shot-List &amp; Publish QC</h2>
+        <div style="display:flex;align-items:center;gap:8px">
+          <span id="scriptStats" class="mono muted"></span>
+          <button id="btnTeleprompter" class="btn btn-sm btn-primary hidden" data-i18n="btnTeleprompter">Teleprompter Mode</button>
+        </div>
       </div>
       <div id="scriptWorkspace"></div>
     </section>
 
     <section class="card">
       <div class="section-head">
+        <h2 data-i18n="sponsorsTitle">Sponsorships &amp; Revenue</h2>
+        <button id="btnAddSponsor" class="btn-link" data-i18n="btnAddSponsor">+ Add Sponsor</button>
+      </div>
+      <div id="financeStrip" class="finance-strip"></div>
+      <div id="sponsorsList" class="stack-list"></div>
+
+      <div class="section-head" style="margin-top:16px">
         <h2 data-i18n="calendarTitle">Content Calendar</h2>
       </div>
       <div id="calendarList" class="stack-list"></div>
@@ -64,11 +78,35 @@
       <div id="ideasList" class="stack-list"></div>
 
       <div class="section-head" style="margin-top:16px">
-        <h2 data-i18n="mediaTitle">Local Media & Platform Spec Checker</h2>
+        <h2 data-i18n="mediaTitle">Local Media &amp; Platform Spec Checker</h2>
       </div>
       <div id="mediaList" class="stack-list"></div>
     </section>
   </main>
+
+  <!-- Full-Screen Teleprompter Studio Overlay -->
+  <div id="teleprompterOverlay" class="tp-overlay hidden" role="dialog" aria-modal="true" aria-label="Teleprompter Studio">
+    <div class="tp-bar">
+      <div class="tp-bar-group">
+        <strong id="tpTitle" class="tp-title"></strong>
+        <span id="tpTimer" class="mono tp-timer">00:00 / 00:00</span>
+        <span id="tpActiveSection" class="badge">HOOK</span>
+      </div>
+      <div class="tp-bar-group">
+        <button id="tpBtnPlay" class="btn btn-primary btn-sm" data-i18n="tpPlay">Play (Space)</button>
+        <label class="tp-slider"><span data-i18n="tpWpm">Speed (WPM)</span> <strong id="tpWpmVal" class="mono">145</strong><input id="tpWpm" type="range" min="80" max="260" step="5" value="145" /></label>
+        <label class="tp-slider"><span data-i18n="tpFont">Font</span><input id="tpFont" type="range" min="28" max="64" step="2" value="42" /></label>
+        <button id="tpBtnMirror" class="btn btn-sm" data-i18n="tpMirror">Mirror (M)</button>
+        <button id="tpBtnReset" class="btn btn-sm" data-i18n="tpReset">Reset (R)</button>
+        <button id="tpBtnExit" class="btn btn-sm" data-i18n="tpExit">Exit (Esc)</button>
+      </div>
+    </div>
+    <div class="tp-guide-line" aria-hidden="true"></div>
+    <div id="tpStage" class="tp-stage">
+      <div id="tpContent" class="tp-content"></div>
+    </div>
+    <div class="tp-footer mono" data-i18n="tpShortcuts">Shortcuts: Space Play/Pause · ↑/↓ WPM · M Mirror · R Reset · Esc Exit</div>
+  </div>
 
   <dialog id="newProjectModal" class="modal">
     <form id="newProjectForm" class="modal-card">
@@ -104,6 +142,35 @@
       <label><span>Hook Note</span><textarea name="hookNote" rows="2"></textarea></label>
       <div class="modal-actions">
         <button type="button" id="btnCancelIdea" class="btn btn-secondary" data-i18n="btnCancel">Cancel</button>
+        <button type="submit" class="btn btn-primary" data-i18n="btnCreate">Create</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="newSponsorModal" class="modal">
+    <form id="newSponsorForm" class="modal-card">
+      <h3 data-i18n="btnAddSponsor">+ Add Sponsor</h3>
+      <label><span>Brand</span><input name="brand" required placeholder="Acme Audio" /></label>
+      <label><span>Deliverable</span><input name="deliverable" required placeholder="60s mid-roll + description link" /></label>
+      <div class="grid-2">
+        <label><span>Fee Amount</span><input name="feeAmount" type="number" min="0" step="10" value="800" /></label>
+        <label><span>Expenses</span><input name="expenseAmount" type="number" min="0" step="5" value="50" /></label>
+      </div>
+      <div class="grid-2">
+        <label>
+          <span>Status</span>
+          <select name="status">
+            <option>Lead</option>
+            <option selected>Contracted</option>
+            <option>DraftSent</option>
+            <option>Approved</option>
+            <option>Paid</option>
+          </select>
+        </label>
+        <label><span>Due Date</span><input name="dueDate" type="date" value="2026-12-30" /></label>
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="btnCancelSponsor" class="btn btn-secondary" data-i18n="btnCancel">Cancel</button>
         <button type="submit" class="btn btn-primary" data-i18n="btnCreate">Create</button>
       </div>
     </form>

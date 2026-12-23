@@ -6,7 +6,9 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
-const zipPath = path.join(root, 'releases', 'v1.0.0', 'CreatorDesk-v1.0.0-portable.zip');
+const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+const version = pkg.version;
+const zipPath = path.join(root, 'releases', `v${version}`, `CreatorDesk-v${version}-portable.zip`);
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'creatordesk-smoke-'));
 
 try {
