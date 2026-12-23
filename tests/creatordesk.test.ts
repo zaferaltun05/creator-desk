@@ -9,7 +9,7 @@ import {
   checkPlatformSpec,
   estimateSpokenDuration,
 } from '../src/core/store.ts';
-import { clampWpm, computeScrollSpeedPxPerSec, parseScriptCues } from '../src/core/teleprompter.ts';
+import { clampWpm, parseScriptCues } from '../src/core/teleprompter.ts';
 
 function withStore(fn: (store: CreatorDeskStore) => void): void {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cd-core-'));
@@ -60,13 +60,6 @@ test('teleprompter: clampWpm enforces 80..260 bounds and handles NaN', () => {
   assert.equal(clampWpm(500), 260);
   assert.equal(clampWpm(Number.NaN), 145);
   assert.equal(clampWpm(160), 160);
-});
-
-test('teleprompter: computeScrollSpeedPxPerSec scales monotonically with WPM', () => {
-  const slow = computeScrollSpeedPxPerSec(90, 42);
-  const med = computeScrollSpeedPxPerSec(150, 42);
-  const fast = computeScrollSpeedPxPerSec(240, 42);
-  assert.ok(slow > 0 && med > slow && fast > med);
 });
 
 test('teleprompter: parseScriptCues extracts Hook, named [Section] body cues, and CTA with cumulative timestamps', () => {
@@ -182,7 +175,7 @@ test('sponsors: CRUD, validation, and finance summary calculation', () => {
     const d2 = store.addSponsor({ brand: 'AudioCo', deliverable: '60s spot', status: 'Contracted', feeAmount: 1000, expenseAmount: 150, dueDate: '2026-12-28' });
     const d3 = store.addSponsor({ brand: 'LightCo', deliverable: 'Reel tag', status: 'Paid', feeAmount: 600, expenseAmount: 50, dueDate: '2026-12-22' });
 
-    const fin1 = store.getFinanceSummary();
+    const [fin1] = store.getFinanceSummaries();
     // Lead is excluded from totalContracted, expenses include all deals
     assert.equal(fin1.totalContracted, 1600);
     assert.equal(fin1.totalPaid, 600);
@@ -193,7 +186,7 @@ test('sponsors: CRUD, validation, and finance summary calculation', () => {
     // Promote d2 to Paid
     const up = store.updateSponsor(d2.id, { status: 'Paid' });
     assert.equal(up?.status, 'Paid');
-    assert.equal(store.getFinanceSummary().totalPaid, 1600);
+    assert.equal(store.getFinanceSummaries()[0].totalPaid, 1600);
 
     assert.equal(store.deleteSponsor(d1.id), true);
     assert.equal(store.deleteSponsor(d3.id), true);

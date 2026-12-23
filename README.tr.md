@@ -24,14 +24,14 @@
 |---|---|
 | ![CreatorDesk Dark TR](docs/screenshots/creatordesk-dark-tr.png) | ![CreatorDesk Teleprompter](docs/screenshots/creatordesk-teleprompter-en.png) |
 
-## Öne Çıkan Özellikler (v1.1.0)
+## Öne Çıkan Özellikler
 
-- **Tam Ekran Teleprompter Stüdyo Modu:** `Hook`, `[Bölüm]` etiketli Gövde ve `CTA` bloklarını zamanlı akış kartlarına böler; ayarlanabilir akış hızı (`80–260 K/dk`), punto (`28–64px`), cam yansıtıcılar için **Ayna Modu** (`scaleX(-1)`), canlı süre sayacı, aktif bölüm vurgusu ve klavye kısayolları (`Boşluk`, `↑`/`↓`, `M`, `R`, `Esc`) sunar.
+- **Tam Ekran Teleprompter:** Kanca, gövde ve kapanışı süreli bloklara böler; gövdedeki `[Bölüm]` bloğa ad verir. Hız (dakikada `80–260` sözcük), punto (`28–64px`), yansıtıcı cam için ayna modu, geçen ve toplam süre, kısayollar (`Boşluk`, `↑`/`↓`, `M`, `R`, `Esc`). Sırası gelen sözcükler, hız değişse de okuma çizgisinde kalır.
 - **Çekim Listesi ve B-Roll Kontrolü:** `A-Roll`, `B-Roll`, `Screen`, `Audio` ve `Overlay` çekimlerini doğrudan senaryo bölümlerine (`Hook`/`Body`/`CTA`) kamera notları ve tamamlanma takibiyle bağlar.
-- **Sponsorluk, Teslimat ve Bütçe/Gelir Takibi:** Marka anlaşmalarını (`Lead` -> `Contracted` -> `DraftSent` -> `Approved` -> `Paid`), ücretleri, prodüksiyon giderlerini, teslim tarihlerini ve otomatik Net Gelir özetini takip eder.
+- **Sponsorluk ve Gelir Takibi:** Anlaşmaları ilk görüşmeden ödemeye kadar ücret, gider ve teslim tarihiyle izler. Toplamlar her para birimi için ayrı tutulur; farklı para birimleri toplanmaz.
 - **Yayın Kontrol Listesi Şablonları:** Tek tıkla uygulanabilen yayın kalite kontrol şablonları (`YouTube 16:9 Launch`, `Short-Form Vertical`, `Sponsored Video QC`).
-- **RFC 5545 `.ics` Takvim ve Doğrulamalı ZIP Yedekleme:** Planlanmış projeleri ve sponsor teslim tarihlerini `.ics` takvimine aktarır; tüm stüdyoyu SHA-256 ve CRC-32 doğrulamalı `.zip` veya `.json` olarak yedekleyip geri yükler.
-- **Sıfır Bağımlılık ve Tam Yerel Gizlilik:** Node.js 24+ yerleşik `node:sqlite` ve `node:zlib` modülleriyle yalnızca `127.0.0.1` üzerinde çalışır; Host/Origin CSRF koruması, %100 EN/TR dil eşitliği ve Açık/Koyu tema içerir.
+- **Takvim Dosyası ve Yedek:** Tarihli projeleri ve sponsor teslimlerini `.ics`, planı CSV, bütün stüdyoyu SHA-256 özetli ZIP olarak dışa aktarır. Geri yükleme stüdyoyu değiştirir ya da onunla birleştirir; tek bir kayıt bile bozuksa hiçbir şey değişmez.
+- **Sıfır Bağımlılık ve Yerel Çalışma:** Yalnızca Node.js 24+ gerekir; `127.0.0.1` üzerinde, Host ve Origin denetimiyle çalışır. Hesap veya sosyal medya bağlantısı yoktur. Türkçe ve İngilizce, açık ve koyu tema.
 
 ## Hızlı Başlangıç
 
@@ -39,7 +39,7 @@
 # Örnek stüdyo verisiyle yerel sunucuyu başlat (http://127.0.0.1:43240)
 node src/server/index.ts --seed-sample
 
-# 51 birim ve entegrasyon testini çalıştır
+# 74 birim ve entegrasyon testini çalıştır
 npm test
 
 # Gerçek tarayıcı (Edge/Chrome headless) uçtan uca arayüz testini çalıştır
@@ -49,6 +49,12 @@ npm run e2e
 npm run package
 npm run smoke
 ```
+
+Verileriniz programın yanındaki `data` klasöründe durur; `--data-dir <klasör>` başka bir klasör seçer.
+
+## Sınırlar
+
+Hiçbir şey yayımlanmaz veya yüklenmez, video dönüştürülmez. Ayrıntılar: [Bilinen Sınırlar](docs/KNOWN_LIMITATIONS.md).
 
 ## Lisans
 

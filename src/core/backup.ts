@@ -45,7 +45,7 @@ export function buildZip(entries: Array<{ name: string; data: Buffer }>): Buffer
     local.writeUInt16LE(0x0800, 6); // UTF-8 flag
     local.writeUInt16LE(8, 8); // deflate
     local.writeUInt16LE(0, 10);
-    local.writeUInt16LE(0, 12);
+    local.writeUInt16LE(0x0021, 12); // 1980-01-01, the first day a ZIP can name
     local.writeUInt32LE(crc, 14);
     local.writeUInt32LE(compressed.length, 18);
     local.writeUInt32LE(raw.length, 22);
@@ -62,7 +62,7 @@ export function buildZip(entries: Array<{ name: string; data: Buffer }>): Buffer
     central.writeUInt16LE(0x0800, 8);
     central.writeUInt16LE(8, 10);
     central.writeUInt16LE(0, 12);
-    central.writeUInt16LE(0, 14);
+    central.writeUInt16LE(0x0021, 14);
     central.writeUInt32LE(crc, 16);
     central.writeUInt32LE(compressed.length, 20);
     central.writeUInt32LE(raw.length, 24);
@@ -93,7 +93,10 @@ export function buildZip(entries: Array<{ name: string; data: Buffer }>): Buffer
   return Buffer.concat([...localParts, centralBuf, eocd]);
 }
 
-export function readSafeZip(zipBuf: Buffer, maxTotalBytes = 10 * 1024 * 1024): Map<string, Buffer> {
+/** More than a studio with thousands of scripts. The server accepts a request of this size too. */
+export const MAX_BACKUP_BYTES = 64 * 1024 * 1024;
+
+export function readSafeZip(zipBuf: Buffer, maxTotalBytes = MAX_BACKUP_BYTES): Map<string, Buffer> {
   if (zipBuf.length < 22) throw new Error('Invalid ZIP archive: too small.');
   let eocdOffset = -1;
   for (let i = zipBuf.length - 22; i >= Math.max(0, zipBuf.length - 65557); i--) {
@@ -115,6 +118,7 @@ export function readSafeZip(zipBuf: Buffer, maxTotalBytes = 10 * 1024 * 1024): M
   let totalUncompressed = 0;
 
   for (let i = 0; i < totalEntries; i++) {
+    if (pos + 46 > zipBuf.length) throw new Error('Corrupt ZIP central directory entry.');
     if (zipBuf.readUInt32LE(pos) !== 0x02014b50) throw new Error('Corrupt ZIP central directory entry.');
     const method = zipBuf.readUInt16LE(pos + 10);
     const expectedCrc = zipBuf.readUInt32LE(pos + 16);
@@ -137,7 +141,7 @@ export function readSafeZip(zipBuf: Buffer, maxTotalBytes = 10 * 1024 * 1024): M
       throw new Error('ZIP bomb detected: uncompressed size exceeds limit.');
     }
 
-    if (zipBuf.readUInt32LE(localOffset) !== 0x04034b50) throw new Error('Corrupt ZIP local header.');
+    if (localOffset + 30 > zipBuf.length || zipBuf.readUInt32LE(localOffset) !== 0x04034b50) throw new Error('Corrupt ZIP local header.');
     const lNameLen = zipBuf.readUInt16LE(localOffset + 26);
     const lExtraLen = zipBuf.readUInt16LE(localOffset + 28);
     const dataStart = localOffset + 30 + lNameLen + lExtraLen;
@@ -147,11 +151,17 @@ export function readSafeZip(zipBuf: Buffer, maxTotalBytes = 10 * 1024 * 1024): M
     if (method === 0) {
       raw = Buffer.from(compData);
     } else if (method === 8) {
-      raw = zlib.inflateRawSync(compData, { maxOutputLength: maxTotalBytes });
+      // The size in the header is only a claim; nothing beyond it is unpacked.
+      try {
+        raw = zlib.inflateRawSync(compData, { maxOutputLength: uncompSize + 1 });
+      } catch {
+        throw new Error(`Corrupt ZIP data for ${name}`);
+      }
     } else {
       throw new Error(`Unsupported ZIP compression method: ${method}`);
     }
 
+    if (raw.length !== uncompSize || files.has(name)) throw new Error(`Corrupt ZIP data for ${name}`);
     if (crc32(raw) !== expectedCrc) {
       throw new Error(`ZIP CRC-32 mismatch for ${name}`);
     }
@@ -164,6 +174,8 @@ export function readSafeZip(zipBuf: Buffer, maxTotalBytes = 10 * 1024 * 1024): M
 export function exportStudioZip(store: CreatorDeskStore): Buffer {
   const snapshot = store.exportSnapshot();
   const studioJson = Buffer.from(JSON.stringify(snapshot, null, 2), 'utf8');
+  // Better no backup than one that cannot be restored.
+  if (studioJson.length > MAX_BACKUP_BYTES - 1024) throw new Error('The studio is too large for a ZIP backup.');
   const sha = sha256Hex(studioJson);
   const sums = Buffer.from(`${sha}  studio.json\n`, 'ascii');
   return buildZip([
@@ -197,6 +209,11 @@ export function importStudioZip(
     throw new Error(`Backup integrity check failed: SHA-256 mismatch for studio.json.`);
   }
 
-  const parsed = JSON.parse(studioJson.toString('utf8')) as StudioSnapshot;
+  let parsed: StudioSnapshot;
+  try {
+    parsed = JSON.parse(studioJson.toString('utf8')) as StudioSnapshot;
+  } catch {
+    throw new Error('Invalid CreatorDesk backup snapshot format.');
+  }
   return store.importSnapshot(parsed, mode);
 }

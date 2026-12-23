@@ -36,8 +36,9 @@ test('ics: exports valid RFC 5545 VCALENDAR with CRLF line endings for projects 
 test('ics: skips projects with invalid or empty scheduledDate', () => {
   withStore((store) => {
     store.addProject({ title: 'No Date', scheduledDate: '' });
-    store.addProject({ title: 'Bad Date', scheduledDate: '2026-02-31' });
-    const ics = exportScheduleIcs(store.listProjects());
+    // Version 1.1.0 stored such dates.
+    const old = { ...store.addProject({ title: 'Bad Date' }), scheduledDate: '2026-02-31' };
+    const ics = exportScheduleIcs([...store.listProjects(), old]);
     assert.equal(ics.includes('BEGIN:VEVENT'), false);
   });
 });
@@ -69,7 +70,7 @@ test('ics: folds lines longer than 75 octets per RFC 5545', () => {
     const ics = exportScheduleIcs(store.listProjects());
     for (const line of ics.split('\r\n')) {
       if (!line) continue;
-      assert.ok(Buffer.byteLength(line, 'utf8') <= 76, `Line exceeded 75 octets: ${line}`);
+      assert.ok(Buffer.byteLength(line, 'utf8') <= 75, `Line exceeded 75 octets: ${line}`);
     }
   });
 });

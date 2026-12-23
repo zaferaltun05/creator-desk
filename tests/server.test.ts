@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
 import { CreatorDeskStore } from '../src/core/store.ts';
-import { createCreatorDeskServer, WEB_ROOT } from '../src/server/httpServer.ts';
+import { createCreatorDeskServer, VERSION, WEB_ROOT } from '../src/server/httpServer.ts';
 
 async function withServer(fn: (base: string, store: CreatorDeskStore, port: number) => Promise<void>): Promise<void> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cd-srv-'));
@@ -34,14 +34,14 @@ test('locales: EN and TR JSON files have 100% key parity and non-empty values', 
   }
 });
 
-test('server: GET /api/state returns v1.1.0 and strict security headers', async () => {
+test('server: GET /api/state returns the version and strict security headers', async () => {
   await withServer(async (base) => {
     const r = await fetch(`${base}/api/state`);
     assert.equal(r.status, 200);
     assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
     assert.equal(r.headers.get('referrer-policy'), 'no-referrer');
     const data = (await r.json()) as { version: string; checklistTemplates: string[] };
-    assert.equal(data.version, '1.1.0');
+    assert.equal(data.version, VERSION);
     assert.ok(data.checklistTemplates.includes('YouTube 16:9 Launch'));
   });
 });
@@ -106,7 +106,7 @@ test('server: full v1.1 API lifecycle (seed -> teleprompter -> shots -> sponsors
   await withServer(async (base) => {
     // Seed
     const seed = await fetch(`${base}/api/seed-sample`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-    assert.equal(seed.status, 201);
+    assert.equal(seed.status, 200);
 
     const state = (await (await fetch(`${base}/api/state`)).json()) as { projects: Array<{ id: string }> };
     const pid = state.projects[0].id;

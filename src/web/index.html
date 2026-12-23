@@ -10,7 +10,7 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <img src="/logo.svg" alt="CreatorDesk Logo" class="brand-logo" />
+      <img src="/logo.svg" alt="" class="brand-logo" />
       <div>
         <h1 data-i18n="appTitle">CreatorDesk</h1>
         <p class="subtitle" data-i18n="appSubtitle">Editorial Storyboard · Teleprompter, Shot-List, Sponsors &amp; Local Studio</p>
@@ -22,7 +22,7 @@
       <a id="btnExportIcs" href="/api/export.ics" download class="btn btn-secondary" data-i18n="btnExportIcs">Export .ics</a>
       <a id="btnBackupZip" href="/api/backup.zip" download class="btn btn-secondary" data-i18n="btnBackupZip">Backup ZIP</a>
       <button id="btnRestoreZip" class="btn btn-secondary" data-i18n="btnRestoreZip">Restore ZIP</button>
-      <input id="restoreZipInput" type="file" accept=".zip" class="hidden" />
+      <input id="restoreZipInput" type="file" accept=".zip" class="hidden" data-i18n-label="btnRestoreZip" />
       <button id="btnNewProject" class="btn btn-primary" data-i18n="btnNewProject">+ New Project</button>
       <div class="pill-group">
         <button id="btnLang" class="btn-pill">EN</button>
@@ -37,10 +37,10 @@
     <div class="section-head">
       <h2 data-i18n="kanbanTitle">Production Pipeline (Kanban)</h2>
       <div id="platformFilters" class="filter-pills">
-        <button class="pill-filter active" data-platform="">All</button>
-        <button class="pill-filter" data-platform="YouTube">YouTube</button>
-        <button class="pill-filter" data-platform="TikTok">TikTok</button>
-        <button class="pill-filter" data-platform="Instagram">Instagram</button>
+        <button class="pill-filter active" data-platform="" aria-pressed="true" data-i18n="filterAll"></button>
+        <button class="pill-filter" data-platform="YouTube" aria-pressed="false">YouTube</button>
+        <button class="pill-filter" data-platform="TikTok" aria-pressed="false">TikTok</button>
+        <button class="pill-filter" data-platform="Instagram" aria-pressed="false">Instagram</button>
       </div>
     </div>
     <div id="kanbanBoard" class="kanban-grid"></div>
@@ -50,7 +50,7 @@
     <section class="card">
       <div class="section-head">
         <h2 data-i18n="scriptTitle">Script, Shot-List &amp; Publish QC</h2>
-        <div style="display:flex;align-items:center;gap:8px">
+        <div class="row">
           <span id="scriptStats" class="mono muted"></span>
           <button id="btnTeleprompter" class="btn btn-sm btn-primary hidden" data-i18n="btnTeleprompter">Teleprompter Mode</button>
         </div>
@@ -63,117 +63,136 @@
         <h2 data-i18n="sponsorsTitle">Sponsorships &amp; Revenue</h2>
         <button id="btnAddSponsor" class="btn-link" data-i18n="btnAddSponsor">+ Add Sponsor</button>
       </div>
-      <div id="financeStrip" class="finance-strip"></div>
+      <div id="financeStrip"></div>
       <div id="sponsorsList" class="stack-list"></div>
 
-      <div class="section-head" style="margin-top:16px">
+      <div class="section-head next">
         <h2 data-i18n="calendarTitle">Content Calendar</h2>
       </div>
       <div id="calendarList" class="stack-list"></div>
 
-      <div class="section-head" style="margin-top:16px">
+      <div class="section-head next">
         <h2 data-i18n="ideasTitle">Ideas Backlog</h2>
         <button id="btnAddIdea" class="btn-link" data-i18n="btnAddIdea">+ Add Idea</button>
       </div>
       <div id="ideasList" class="stack-list"></div>
 
-      <div class="section-head" style="margin-top:16px">
+      <div class="section-head next">
         <h2 data-i18n="mediaTitle">Local Media &amp; Platform Spec Checker</h2>
+        <button id="btnAddMedia" class="btn-link hidden" data-i18n="btnAddMedia"></button>
       </div>
       <div id="mediaList" class="stack-list"></div>
     </section>
   </main>
 
   <!-- Full-Screen Teleprompter Studio Overlay -->
-  <div id="teleprompterOverlay" class="tp-overlay hidden" role="dialog" aria-modal="true" aria-label="Teleprompter Studio">
+  <div id="teleprompterOverlay" class="tp-overlay hidden" role="dialog" aria-modal="true" data-i18n-label="btnTeleprompter">
     <div class="tp-bar">
       <div class="tp-bar-group">
         <strong id="tpTitle" class="tp-title"></strong>
         <span id="tpTimer" class="mono tp-timer">00:00 / 00:00</span>
-        <span id="tpActiveSection" class="badge">HOOK</span>
+        <span id="tpActiveSection" class="badge"></span>
       </div>
       <div class="tp-bar-group">
         <button id="tpBtnPlay" class="btn btn-primary btn-sm" data-i18n="tpPlay">Play (Space)</button>
         <label class="tp-slider"><span data-i18n="tpWpm">Speed (WPM)</span> <strong id="tpWpmVal" class="mono">145</strong><input id="tpWpm" type="range" min="80" max="260" step="5" value="145" /></label>
         <label class="tp-slider"><span data-i18n="tpFont">Font</span><input id="tpFont" type="range" min="28" max="64" step="2" value="42" /></label>
-        <button id="tpBtnMirror" class="btn btn-sm" data-i18n="tpMirror">Mirror (M)</button>
+        <button id="tpBtnMirror" class="btn btn-sm" aria-pressed="false" data-i18n="tpMirror">Mirror (M)</button>
         <button id="tpBtnReset" class="btn btn-sm" data-i18n="tpReset">Reset (R)</button>
         <button id="tpBtnExit" class="btn btn-sm" data-i18n="tpExit">Exit (Esc)</button>
       </div>
     </div>
-    <div class="tp-guide-line" aria-hidden="true"></div>
-    <div id="tpStage" class="tp-stage">
+    <div id="tpGuide" class="tp-guide-line" aria-hidden="true"></div>
+    <div id="tpStage" class="tp-stage" tabindex="0" role="region" data-i18n-label="scriptTitle">
       <div id="tpContent" class="tp-content"></div>
     </div>
     <div class="tp-footer mono" data-i18n="tpShortcuts">Shortcuts: Space Play/Pause · ↑/↓ WPM · M Mirror · R Reset · Esc Exit</div>
   </div>
 
-  <dialog id="newProjectModal" class="modal">
+  <dialog id="newProjectModal" class="modal" aria-labelledby="newProjectFormTitle">
     <form id="newProjectForm" class="modal-card">
-      <h3 data-i18n="btnNewProject">+ New Project</h3>
-      <label><span>Title</span><input name="title" required placeholder="Studio Lighting Guide" /></label>
+      <h3 id="newProjectFormTitle" data-i18n="btnNewProject"></h3>
+      <label><span data-i18n="fieldTitle"></span><input name="title" required maxlength="300" /></label>
       <div class="grid-2">
-        <label>
-          <span>Platform</span>
-          <select name="platform">
-            <option>YouTube</option>
-            <option>TikTok</option>
-            <option>Instagram</option>
-          </select>
-        </label>
-        <label><span>Scheduled Date</span><input name="scheduledDate" type="date" value="2026-12-30" /></label>
+      <label><span data-i18n="fieldPlatform"></span><select name="platform"><option>YouTube</option><option>TikTok</option><option>Instagram</option></select></label>
+      <label><span data-i18n="fieldDate"></span><input name="scheduledDate" type="date" /></label>
       </div>
-      <label><span>Hook</span><textarea name="hook" rows="2"></textarea></label>
+      <label><span data-i18n="fieldHook"></span><textarea name="hook" rows="2"></textarea></label>
+      <p class="form-error" role="alert"></p>
       <div class="modal-actions">
-        <button type="button" id="btnCancelProject" class="btn btn-secondary" data-i18n="btnCancel">Cancel</button>
-        <button type="submit" class="btn btn-primary" data-i18n="btnCreate">Create</button>
+        <button type="button" data-cancel class="btn" data-i18n="btnCancel"></button>
+        <button type="submit" class="btn btn-primary" data-i18n="btnCreate"></button>
       </div>
     </form>
   </dialog>
 
-  <dialog id="newIdeaModal" class="modal">
+  <dialog id="newIdeaModal" class="modal" aria-labelledby="newIdeaFormTitle">
     <form id="newIdeaForm" class="modal-card">
-      <h3 data-i18n="btnAddIdea">+ Add Idea</h3>
-      <label><span>Idea Title</span><input name="title" required /></label>
-      <label>
-        <span>Platform</span>
-        <select name="platform"><option>YouTube</option><option>TikTok</option><option>Instagram</option></select>
-      </label>
-      <label><span>Hook Note</span><textarea name="hookNote" rows="2"></textarea></label>
+      <h3 id="newIdeaFormTitle" data-i18n="btnAddIdea"></h3>
+      <label><span data-i18n="fieldTitle"></span><input name="title" required maxlength="300" /></label>
+      <label><span data-i18n="fieldPlatform"></span><select name="platform"><option>YouTube</option><option>TikTok</option><option>Instagram</option></select></label>
+      <label><span data-i18n="fieldHook"></span><textarea name="hookNote" rows="2"></textarea></label>
+      <div class="grid-2">
+      <label><span data-i18n="fieldImpact"></span><input name="impactScore" type="number" min="1" max="5" value="4" required /></label>
+      <label><span data-i18n="fieldEffort"></span><input name="effortScore" type="number" min="1" max="5" value="2" required /></label>
+      </div>
+      <p class="form-error" role="alert"></p>
       <div class="modal-actions">
-        <button type="button" id="btnCancelIdea" class="btn btn-secondary" data-i18n="btnCancel">Cancel</button>
-        <button type="submit" class="btn btn-primary" data-i18n="btnCreate">Create</button>
+        <button type="button" data-cancel class="btn" data-i18n="btnCancel"></button>
+        <button type="submit" class="btn btn-primary" data-i18n="btnCreate"></button>
       </div>
     </form>
   </dialog>
 
-  <dialog id="newSponsorModal" class="modal">
+  <dialog id="newSponsorModal" class="modal" aria-labelledby="newSponsorFormTitle">
     <form id="newSponsorForm" class="modal-card">
-      <h3 data-i18n="btnAddSponsor">+ Add Sponsor</h3>
-      <label><span>Brand</span><input name="brand" required placeholder="Acme Audio" /></label>
-      <label><span>Deliverable</span><input name="deliverable" required placeholder="60s mid-roll + description link" /></label>
+      <h3 id="newSponsorFormTitle" data-i18n="btnAddSponsor"></h3>
+      <p class="muted small" data-i18n="sponsorHint"></p>
+      <label><span data-i18n="fieldBrand"></span><input name="brand" required maxlength="200" /></label>
+      <label><span data-i18n="fieldDeliverable"></span><input name="deliverable" required maxlength="500" /></label>
       <div class="grid-2">
-        <label><span>Fee Amount</span><input name="feeAmount" type="number" min="0" step="10" value="800" /></label>
-        <label><span>Expenses</span><input name="expenseAmount" type="number" min="0" step="5" value="50" /></label>
+      <label><span data-i18n="fieldFee"></span><input name="feeAmount" type="number" min="0" step="0.01" value="0" required /></label>
+      <label><span data-i18n="fieldExpense"></span><input name="expenseAmount" type="number" min="0" step="0.01" value="0" required /></label>
       </div>
       <div class="grid-2">
-        <label>
-          <span>Status</span>
-          <select name="status">
-            <option>Lead</option>
-            <option selected>Contracted</option>
-            <option>DraftSent</option>
-            <option>Approved</option>
-            <option>Paid</option>
-          </select>
-        </label>
-        <label><span>Due Date</span><input name="dueDate" type="date" value="2026-12-30" /></label>
+      <label><span data-i18n="fieldCurrency"></span><select name="currency"><option>USD</option><option>EUR</option><option>TRY</option><option>GBP</option></select></label>
+      <label><span data-i18n="fieldDue"></span><input name="dueDate" type="date" /></label>
       </div>
+      <label><span data-i18n="fieldStatus"></span><select name="status"><option value="Lead" data-i18n="Lead"></option><option value="Contracted" data-i18n="Contracted"></option><option value="DraftSent" data-i18n="DraftSent"></option><option value="Approved" data-i18n="Approved"></option><option value="Paid" data-i18n="Paid"></option></select></label>
+      <p class="form-error" role="alert"></p>
       <div class="modal-actions">
-        <button type="button" id="btnCancelSponsor" class="btn btn-secondary" data-i18n="btnCancel">Cancel</button>
-        <button type="submit" class="btn btn-primary" data-i18n="btnCreate">Create</button>
+        <button type="button" data-cancel class="btn" data-i18n="btnCancel"></button>
+        <button type="submit" class="btn btn-primary" data-i18n="btnCreate"></button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="newMediaModal" class="modal" aria-labelledby="newMediaFormTitle">
+    <form id="newMediaForm" class="modal-card">
+      <h3 id="newMediaFormTitle" data-i18n="btnAddMedia"></h3>
+      <p class="muted small" data-i18n="mediaHint"></p>
+      <label><span data-i18n="fieldFile"></span><input id="mediaFile" type="file" accept="image/*,video/*" /></label>
+      <label><span data-i18n="fieldFileName"></span><input name="fileName" required maxlength="300" /></label>
+      <div class="grid-2">
+      <label><span data-i18n="fieldWidth"></span><input name="widthPx" type="number" min="1" max="100000" required /></label>
+      <label><span data-i18n="fieldHeight"></span><input name="heightPx" type="number" min="1" max="100000" required /></label>
+      </div>
+      <input name="sizeBytes" type="hidden" value="0" />
+      <input name="mediaType" type="hidden" value="image" />
+      <p class="form-error" role="alert"></p>
+      <div class="modal-actions">
+        <button type="button" data-cancel class="btn" data-i18n="btnCancel"></button>
+        <button type="submit" class="btn btn-primary" data-i18n="btnCreate"></button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="askModal" class="modal" aria-labelledby="askTitle" aria-describedby="askText">
+    <div class="modal-card">
+      <h3 id="askTitle"></h3>
+      <p id="askText"></p>
+      <div id="askButtons" class="modal-actions"></div>
+    </div>
   </dialog>
 
   <script src="/app.js"></script>

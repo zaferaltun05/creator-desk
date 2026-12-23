@@ -121,7 +121,9 @@ export interface ChecklistItem {
   sortOrder: number;
 }
 
+/** Sums of one currency. Amounts in different currencies are never added up. */
 export interface FinanceSummary {
+  currency: string;
   totalContracted: number;
   totalPaid: number;
   totalExpenses: number;
@@ -139,6 +141,85 @@ export interface StudioSnapshot {
   shots: ShotItem[];
   sponsors: SponsorDeal[];
   checklists: ChecklistItem[];
+}
+
+/** Empty, or a day that exists, as YYYY-MM-DD. */
+export function isDateOrEmpty(value: string): boolean {
+  if (value === '') return true;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!m) return false;
+  const day = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(day.getTime()) && day.toISOString().slice(0, 10) === value;
+}
+
+function dateField(value: string | undefined): string {
+  const date = (value || '').trim();
+  if (!isDateOrEmpty(date)) throw new Error('Date must be a real day (YYYY-MM-DD).');
+  return date;
+}
+
+function amount(value: unknown): number {
+  const n = Number(value ?? 0);
+  if (!Number.isFinite(n)) throw new Error('Amount must be a number.');
+  return Math.max(0, n);
+}
+
+function score(value: number): number {
+  if (!Number.isFinite(value)) throw new Error('Scores must be numbers from 1 to 5.');
+  return Math.min(5, Math.max(1, Math.round(value)));
+}
+
+/** The names of sections in the script, such as [Setup], are not spoken. */
+export function spokenText(p: { hook: string; body: string; cta: string }): string {
+  return `${p.hook} ${p.body.replace(/^[ \t]*\[[^\]\n]+\]/gm, '')} ${p.cta}`;
+}
+
+const LIMIT = Number.MAX_VALUE;
+
+/** Checks the values of one backup record. Everything in a backup is foreign input. */
+class RecordReader {
+  private readonly record: Record<string, unknown>;
+  private readonly kind: string;
+  constructor(record: unknown, kind: string) {
+    if (typeof record !== 'object' || record === null) throw new Error(`Invalid CreatorDesk backup: ${kind}.`);
+    this.record = record as Record<string, unknown>;
+    this.kind = kind;
+  }
+  private fail(name: string): never {
+    throw new Error(`Invalid CreatorDesk backup: ${this.kind}.${name}.`);
+  }
+  id(name: string, optional = false): string {
+    const v = this.record[name] ?? '';
+    if (typeof v !== 'string' || !(optional && v === '') && !/^[A-Za-z0-9_-]{1,64}$/.test(v)) this.fail(name);
+    return v as string;
+  }
+  text(name: string, fallback?: string): string {
+    const v = this.record[name] ?? fallback;
+    if (typeof v !== 'string' || (fallback === undefined && v.trim() === '')) this.fail(name);
+    return v as string;
+  }
+  date(name: string): string {
+    const v = this.text(name, '');
+    // Version 1.1.0 stored dates unchecked. Such a date is kept out instead of making the backup useless.
+    return isDateOrEmpty(v) ? v : '';
+  }
+  time(name: string): string {
+    const v = this.text(name, new Date().toISOString());
+    return Number.isNaN(Date.parse(v)) ? this.fail(name) : v;
+  }
+  number(name: string, min: number, max: number, fallback: number): number {
+    const v = this.record[name] ?? fallback;
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max) this.fail(name);
+    return v as number;
+  }
+  oneOf(name: string, values: readonly string[]): string {
+    const v = this.record[name];
+    if (typeof v !== 'string' || !values.includes(v)) this.fail(name);
+    return v as string;
+  }
+  flag(name: string): number {
+    return this.record[name] === true ? 1 : 0;
+  }
 }
 
 export function estimateSpokenDuration(text: string, wpm = 145): { wordCount: number; seconds: number } {
@@ -338,9 +419,9 @@ export class CreatorDeskStore {
       .run(
         id,
         title,
-        (input.platform || 'YouTube').trim(),
+        (input.platform || '').trim() || 'YouTube',
         status,
-        (input.scheduledDate || '').trim(),
+        dateField(input.scheduledDate),
         input.hook || '',
         input.body || '',
         input.cta || '',
@@ -367,7 +448,9 @@ export class CreatorDeskStore {
   ): ContentProject | null {
     const cur = this.getProject(id);
     if (!cur) return null;
-    const nextStatus = patch.status && STAGES.includes(patch.status) ? patch.status : cur.status;
+    for (const [name, value] of Object.entries(patch)) if (typeof value !== 'string') throw new Error(`Field must be text: ${name}`);
+    if (patch.status !== undefined && !STAGES.includes(patch.status)) throw new Error('Unknown stage.');
+    const nextStatus = patch.status ?? cur.status;
     this.db
       .prepare(
         `UPDATE projects
@@ -378,7 +461,7 @@ export class CreatorDeskStore {
         patch.title?.trim() || cur.title,
         patch.platform?.trim() || cur.platform,
         nextStatus,
-        patch.scheduledDate ?? cur.scheduledDate,
+        patch.scheduledDate === undefined ? cur.scheduledDate : dateField(patch.scheduledDate),
         patch.hook ?? cur.hook,
         patch.body ?? cur.body,
         patch.cta ?? cur.cta,
@@ -391,6 +474,8 @@ export class CreatorDeskStore {
 
   deleteProject(id: string): boolean {
     const r = this.db.prepare('DELETE FROM projects WHERE id = ?').run(id);
+    // The idea behind it goes back to the backlog. Otherwise it would stay hidden for good.
+    this.db.prepare("UPDATE ideas SET promoted_project_id = '' WHERE promoted_project_id = ?").run(id);
     return Number(r.changes) > 0;
   }
 
@@ -408,7 +493,7 @@ export class CreatorDeskStore {
     const hook = String(r.hook || '');
     const body = String(r.body || '');
     const cta = String(r.cta || '');
-    const dur = estimateSpokenDuration(`${hook} ${body} ${cta}`);
+    const dur = estimateSpokenDuration(spokenText({ hook, body, cta }));
     return {
       id: String(r.id),
       title: String(r.title),
@@ -436,13 +521,14 @@ export class CreatorDeskStore {
         `INSERT INTO ideas (id, title, platform, hook_note, impact_score, effort_score, promoted_project_id, created_utc)
          VALUES (?, ?, ?, ?, ?, ?, '', ?)`
       )
-      .run(id, title.trim(), platform.trim() || 'YouTube', hookNote || '', Math.min(5, Math.max(1, impactScore)), Math.min(5, Math.max(1, effortScore)), now);
+      .run(id, title.trim(), platform.trim() || 'YouTube', hookNote || '', score(impactScore), score(effortScore), now);
     return this.listIdeas().find((x) => x.id === id)!;
   }
 
   promoteIdea(ideaId: string, scheduledDate = ''): { idea: IdeaItem; project: ContentProject } {
     const idea = this.listIdeas().find((x) => x.id === ideaId);
     if (!idea) throw new Error('Idea not found.');
+    if (idea.promotedProjectId && this.getProject(idea.promotedProjectId)) throw new Error('This idea is a project already.');
     const project = this.addProject({
       title: idea.title,
       platform: idea.platform,
@@ -466,6 +552,10 @@ export class CreatorDeskStore {
       promotedProjectId: String(r.promoted_project_id || ''),
       createdUtc: String(r.created_utc),
     }));
+  }
+
+  deleteIdea(id: string): boolean {
+    return Number(this.db.prepare('DELETE FROM ideas WHERE id = ?').run(id).changes) > 0;
   }
 
   // --- Templates ---
@@ -500,6 +590,8 @@ export class CreatorDeskStore {
   }): MediaAsset {
     const proj = this.getProject(input.projectId);
     if (!proj) throw new Error('Project not found.');
+    if (!input.fileName.trim()) throw new Error('File name is required.');
+    if (![input.widthPx, input.heightPx, input.sizeBytes].every((n) => Number.isSafeInteger(n) && n >= 0)) throw new Error('Width, height and size must be whole numbers.');
     const check = checkPlatformSpec(proj.platform, input.widthPx, input.heightPx);
     const id = `med-${crypto.randomBytes(4).toString('hex')}`;
     const now = new Date().toISOString();
@@ -528,6 +620,10 @@ export class CreatorDeskStore {
     }));
   }
 
+  deleteMediaAsset(id: string): boolean {
+    return Number(this.db.prepare('DELETE FROM media_assets WHERE id = ?').run(id).changes) > 0;
+  }
+
   // --- Shot-List & B-Roll Checklist ---
   addShot(input: {
     projectId: string;
@@ -544,7 +640,8 @@ export class CreatorDeskStore {
     const sectionKey: ShotSection = SHOT_SECTIONS.includes(input.sectionKey as ShotSection) ? (input.sectionKey as ShotSection) : 'body';
     const shotType: ShotType = SHOT_TYPES.includes(input.shotType as ShotType) ? (input.shotType as ShotType) : 'B-Roll';
     const dur = Math.max(1, Math.min(3600, Math.round(Number(input.durationSec) || 5)));
-    const nextOrder = this.listShots(input.projectId).length + 1;
+    // Not the count: after a deletion it would repeat a number.
+    const nextOrder = Math.max(0, ...this.listShots(input.projectId).map((s) => s.sortOrder)) + 1;
     const id = `sht-${crypto.randomBytes(4).toString('hex')}`;
     const now = new Date().toISOString();
     this.db
@@ -561,7 +658,7 @@ export class CreatorDeskStore {
     if (!cur) return null;
     const nextSection = patch.sectionKey && SHOT_SECTIONS.includes(patch.sectionKey) ? patch.sectionKey : cur.sectionKey;
     const nextType = patch.shotType && SHOT_TYPES.includes(patch.shotType) ? patch.shotType : cur.shotType;
-    const nextDur = patch.durationSec !== undefined ? Math.max(1, Math.min(3600, Math.round(Number(patch.durationSec)))) : cur.durationSec;
+    const nextDur = patch.durationSec !== undefined ? Math.max(1, Math.min(3600, Math.round(Number(patch.durationSec) || cur.durationSec))) : cur.durationSec;
     this.db
       .prepare('UPDATE shots SET section_key = ?, shot_type = ?, description = ?, camera_note = ?, duration_sec = ?, completed = ? WHERE id = ?')
       .run(
@@ -616,10 +713,13 @@ export class CreatorDeskStore {
     const deliverable = (input.deliverable || '').trim();
     if (!brand) throw new Error('Sponsor brand is required.');
     if (!deliverable) throw new Error('Deliverable description is required.');
-    const fee = Math.max(0, Number(input.feeAmount) || 0);
-    const exp = Math.max(0, Number(input.expenseAmount) || 0);
+    const fee = amount(input.feeAmount);
+    const exp = amount(input.expenseAmount);
     const status: SponsorStatus = SPONSOR_STATUSES.includes(input.status as SponsorStatus) ? (input.status as SponsorStatus) : 'Lead';
-    const currency = ((input.currency || 'USD').trim().toUpperCase().slice(0, 6)) || 'USD';
+    const currency = (input.currency || 'USD').trim().toUpperCase();
+    if (!/^[A-Z]{3}$/.test(currency)) throw new Error('Currency must have three letters.');
+    const projectId = (input.projectId || '').trim();
+    if (projectId && !this.getProject(projectId)) throw new Error('Project not found.');
     const id = `spn-${crypto.randomBytes(4).toString('hex')}`;
     const now = new Date().toISOString();
     this.db
@@ -627,7 +727,7 @@ export class CreatorDeskStore {
         `INSERT INTO sponsors (id, project_id, brand, deliverable, status, fee_amount, expense_amount, currency, due_date, notes, created_utc)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
-      .run(id, (input.projectId || '').trim(), brand, deliverable, status, fee, exp, currency, (input.dueDate || '').trim(), (input.notes || '').trim(), now);
+      .run(id, projectId, brand, deliverable, status, fee, exp, currency, dateField(input.dueDate), (input.notes || '').trim(), now);
     return this.listSponsors().find((s) => s.id === id)!;
   }
 
@@ -639,10 +739,10 @@ export class CreatorDeskStore {
       .prepare('UPDATE sponsors SET status = ?, fee_amount = ?, expense_amount = ?, deliverable = ?, due_date = ?, notes = ? WHERE id = ?')
       .run(
         nextStatus,
-        patch.feeAmount !== undefined ? Math.max(0, Number(patch.feeAmount)) : cur.feeAmount,
-        patch.expenseAmount !== undefined ? Math.max(0, Number(patch.expenseAmount)) : cur.expenseAmount,
+        patch.feeAmount !== undefined ? amount(patch.feeAmount) : cur.feeAmount,
+        patch.expenseAmount !== undefined ? amount(patch.expenseAmount) : cur.expenseAmount,
         patch.deliverable?.trim() || cur.deliverable,
-        patch.dueDate !== undefined ? patch.dueDate.trim() : cur.dueDate,
+        patch.dueDate !== undefined ? dateField(patch.dueDate) : cur.dueDate,
         patch.notes !== undefined ? patch.notes.trim() : cur.notes,
         id
       );
@@ -670,32 +770,35 @@ export class CreatorDeskStore {
     }));
   }
 
-  getFinanceSummary(): FinanceSummary {
-    const deals = this.listSponsors();
-    let totalContracted = 0;
-    let totalPaid = 0;
-    let totalExpenses = 0;
-    for (const d of deals) {
-      if (d.status !== 'Lead') totalContracted += d.feeAmount;
-      if (d.status === 'Paid') totalPaid += d.feeAmount;
-      totalExpenses += d.expenseAmount;
+  getFinanceSummaries(): FinanceSummary[] {
+    const sums = new Map<string, FinanceSummary>();
+    for (const d of this.listSponsors()) {
+      const sum = sums.get(d.currency) ?? { currency: d.currency, totalContracted: 0, totalPaid: 0, totalExpenses: 0, netProjected: 0, dealCount: 0 };
+      sums.set(d.currency, sum);
+      if (d.status !== 'Lead') sum.totalContracted += d.feeAmount;
+      if (d.status === 'Paid') sum.totalPaid += d.feeAmount;
+      sum.totalExpenses += d.expenseAmount;
+      sum.dealCount++;
     }
-    return {
-      totalContracted: Math.round(totalContracted * 100) / 100,
-      totalPaid: Math.round(totalPaid * 100) / 100,
-      totalExpenses: Math.round(totalExpenses * 100) / 100,
-      netProjected: Math.round((totalContracted - totalExpenses) * 100) / 100,
-      dealCount: deals.length,
-    };
+    const cents = (n: number) => Math.round(n * 100) / 100;
+    return [...sums.values()]
+      .sort((a, b) => a.currency.localeCompare(b.currency))
+      .map((s) => ({
+        ...s,
+        totalContracted: cents(s.totalContracted),
+        totalPaid: cents(s.totalPaid),
+        totalExpenses: cents(s.totalExpenses),
+        netProjected: cents(s.totalContracted - s.totalExpenses),
+      }));
   }
 
   // --- Publish Checklist Templates ---
   applyChecklistTemplate(projectId: string, templateName: string): ChecklistItem[] {
     if (!this.getProject(projectId)) throw new Error('Project not found.');
-    const items = PUBLISH_CHECKLIST_TEMPLATES[templateName];
+    const items = Object.hasOwn(PUBLISH_CHECKLIST_TEMPLATES, templateName) ? PUBLISH_CHECKLIST_TEMPLATES[templateName] : undefined;
     if (!items) throw new Error(`Unknown checklist template: ${templateName}`);
     const existing = this.listChecklistItems(projectId);
-    let order = existing.length + 1;
+    let order = Math.max(0, ...existing.map((e) => e.sortOrder)) + 1;
     const stmt = this.db.prepare(
       'INSERT INTO checklist_items (id, project_id, template_name, label, completed, sort_order) VALUES (?, ?, ?, ?, 0, ?)'
     );
@@ -706,10 +809,10 @@ export class CreatorDeskStore {
     return this.listChecklistItems(projectId);
   }
 
-  toggleChecklistItem(id: string): ChecklistItem | null {
+  toggleChecklistItem(id: string, completed?: boolean): ChecklistItem | null {
     const cur = this.listChecklistItems().find((c) => c.id === id);
     if (!cur) return null;
-    this.db.prepare('UPDATE checklist_items SET completed = ? WHERE id = ?').run(cur.completed ? 0 : 1, id);
+    this.db.prepare('UPDATE checklist_items SET completed = ? WHERE id = ?').run((completed ?? !cur.completed) ? 1 : 0, id);
     return this.listChecklistItems().find((c) => c.id === id) || null;
   }
 
@@ -735,7 +838,8 @@ export class CreatorDeskStore {
 
   // --- Export & Backup/Restore ---
   exportScheduleCsv(): string {
-    const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+    // A spreadsheet would run text that starts like a formula.
+    const esc = (v: string | number) => `"${String(v).replace(/^(?=[=+\-@\t\r])/, "'").replace(/"/g, '""')}"`;
     const header = ['ID', 'Title', 'Platform', 'Status', 'ScheduledDate', 'WordCount', 'EstDurationSec'];
     const lines = [header.map(esc).join(',')];
     for (const p of this.listProjects()) {
@@ -765,60 +869,69 @@ export class CreatorDeskStore {
     if (!snapshot || snapshot.format !== 'creatordesk-backup-v1' || !Array.isArray(snapshot.projects)) {
       throw new Error('Invalid CreatorDesk backup snapshot format.');
     }
+    const records = (name: keyof StudioSnapshot): RecordReader[] => {
+      const list = snapshot[name] ?? [];
+      if (!Array.isArray(list)) throw new Error(`Invalid CreatorDesk backup: ${name}.`);
+      return list.map((record) => new RecordReader(record, name));
+    };
+    // An existing row is updated in place. INSERT OR REPLACE would delete it first, and with it the
+    // shots, media and checklists that belong to the project.
+    const upsert = (table: string, columns: string[]) => {
+      const rest = columns.filter((c) => c !== 'id');
+      return this.db.prepare(
+        `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${columns.map(() => '?').join(', ')})
+         ON CONFLICT(id) DO UPDATE SET ${rest.map((c) => `${c} = excluded.${c}`).join(', ')}`
+      );
+    };
 
-    this.db.exec('BEGIN TRANSACTION');
+    this.db.exec('BEGIN IMMEDIATE');
     try {
       if (mode === 'replace') {
         this.db.exec('DELETE FROM checklist_items; DELETE FROM shots; DELETE FROM media_assets; DELETE FROM sponsors; DELETE FROM ideas; DELETE FROM projects;');
+        if (Array.isArray(snapshot.templates)) this.db.exec('DELETE FROM templates;');
       }
 
-      const insProj = this.db.prepare(
-        `INSERT OR REPLACE INTO projects (id, title, platform, status, scheduled_date, hook, body, cta, hashtags, prompt_notes, created_utc)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      );
-      for (const p of snapshot.projects) {
-        insProj.run(p.id, p.title, p.platform, p.status, p.scheduledDate || '', p.hook || '', p.body || '', p.cta || '', p.hashtags || '', p.promptNotes || '', p.createdUtc || new Date().toISOString());
+      const project = upsert('projects', ['id', 'title', 'platform', 'status', 'scheduled_date', 'hook', 'body', 'cta', 'hashtags', 'prompt_notes', 'created_utc']);
+      for (const r of records('projects')) {
+        project.run(r.id('id'), r.text('title'), r.text('platform'), r.oneOf('status', STAGES), r.date('scheduledDate'), r.text('hook', ''), r.text('body', ''), r.text('cta', ''), r.text('hashtags', ''), r.text('promptNotes', ''), r.time('createdUtc'));
+      }
+      const known = new Set(this.listProjects().map((p) => p.id));
+      const owner = (r: RecordReader) => {
+        const id = r.id('projectId');
+        if (!known.has(id)) throw new Error('Invalid CreatorDesk backup: a record belongs to a missing project.');
+        return id;
+      };
+
+      const idea = upsert('ideas', ['id', 'title', 'platform', 'hook_note', 'impact_score', 'effort_score', 'promoted_project_id', 'created_utc']);
+      for (const r of records('ideas')) {
+        idea.run(r.id('id'), r.text('title'), r.text('platform'), r.text('hookNote', ''), r.number('impactScore', 1, 5, 4), r.number('effortScore', 1, 5, 2), r.id('promotedProjectId', true), r.time('createdUtc'));
+      }
+      const template = upsert('templates', ['id', 'kind', 'name', 'platform', 'body']);
+      const own = new Set(this.listTemplates().map((x) => JSON.stringify([x.kind, x.name, x.platform, x.body])));
+      for (const r of records('templates')) {
+        // Every studio starts with the same templates, under ids of its own.
+        if (own.has(JSON.stringify([r.text('kind'), r.text('name'), r.text('platform'), r.text('body', '')]))) continue;
+        template.run(r.id('id'), r.text('kind'), r.text('name'), r.text('platform'), r.text('body', ''));
       }
 
-      const insIdea = this.db.prepare(
-        `INSERT OR REPLACE INTO ideas (id, title, platform, hook_note, impact_score, effort_score, promoted_project_id, created_utc)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-      );
-      for (const i of snapshot.ideas || []) {
-        insIdea.run(i.id, i.title, i.platform, i.hookNote || '', i.impactScore || 4, i.effortScore || 2, i.promotedProjectId || '', i.createdUtc || new Date().toISOString());
+      const media = upsert('media_assets', ['id', 'project_id', 'file_name', 'media_type', 'width_px', 'height_px', 'size_bytes', 'spec_status', 'spec_note', 'indexed_utc']);
+      for (const r of records('media')) {
+        media.run(r.id('id'), owner(r), r.text('fileName', ''), r.text('mediaType', 'video'), r.number('widthPx', -LIMIT, LIMIT, 0), r.number('heightPx', -LIMIT, LIMIT, 0), r.number('sizeBytes', -LIMIT, LIMIT, 0), r.oneOf('specStatus', ['Pass', 'Warning', 'Fail']), r.text('specNote', ''), r.time('indexedUtc'));
       }
-
-      const insMedia = this.db.prepare(
-        `INSERT OR REPLACE INTO media_assets (id, project_id, file_name, media_type, width_px, height_px, size_bytes, spec_status, spec_note, indexed_utc)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      );
-      for (const m of snapshot.media || []) {
-        insMedia.run(m.id, m.projectId, m.fileName, m.mediaType, m.widthPx, m.heightPx, m.sizeBytes, m.specStatus, m.specNote, m.indexedUtc || new Date().toISOString());
+      const shot = upsert('shots', ['id', 'project_id', 'section_key', 'shot_type', 'description', 'camera_note', 'duration_sec', 'completed', 'sort_order', 'created_utc']);
+      for (const r of records('shots')) {
+        shot.run(r.id('id'), owner(r), r.oneOf('sectionKey', SHOT_SECTIONS), r.oneOf('shotType', SHOT_TYPES), r.text('description'), r.text('cameraNote', ''), r.number('durationSec', 1, 3600, 5), r.flag('completed'), r.number('sortOrder', 0, 1e9, 1), r.time('createdUtc'));
       }
-
-      const insShot = this.db.prepare(
-        `INSERT OR REPLACE INTO shots (id, project_id, section_key, shot_type, description, camera_note, duration_sec, completed, sort_order, created_utc)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      );
-      for (const s of snapshot.shots || []) {
-        insShot.run(s.id, s.projectId, s.sectionKey, s.shotType, s.description, s.cameraNote || '', s.durationSec || 5, s.completed ? 1 : 0, s.sortOrder || 1, s.createdUtc || new Date().toISOString());
+      const sponsor = upsert('sponsors', ['id', 'project_id', 'brand', 'deliverable', 'status', 'fee_amount', 'expense_amount', 'currency', 'due_date', 'notes', 'created_utc']);
+      for (const r of records('sponsors')) {
+        const currency = r.text('currency', 'USD');
+        // Version 1.1.0 took any six characters as a currency.
+        if (currency.length > 12) throw new Error('Invalid CreatorDesk backup: sponsors.currency.');
+        // A deal outlives its project, so its project may be missing.
+        sponsor.run(r.id('id'), r.id('projectId', true), r.text('brand'), r.text('deliverable'), r.oneOf('status', SPONSOR_STATUSES), r.number('feeAmount', 0, LIMIT, 0), r.number('expenseAmount', 0, LIMIT, 0), currency, r.date('dueDate'), r.text('notes', ''), r.time('createdUtc'));
       }
-
-      const insSponsor = this.db.prepare(
-        `INSERT OR REPLACE INTO sponsors (id, project_id, brand, deliverable, status, fee_amount, expense_amount, currency, due_date, notes, created_utc)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      );
-      for (const sp of snapshot.sponsors || []) {
-        insSponsor.run(sp.id, sp.projectId || '', sp.brand, sp.deliverable, sp.status, sp.feeAmount || 0, sp.expenseAmount || 0, sp.currency || 'USD', sp.dueDate || '', sp.notes || '', sp.createdUtc || new Date().toISOString());
-      }
-
-      const insChk = this.db.prepare(
-        `INSERT OR REPLACE INTO checklist_items (id, project_id, template_name, label, completed, sort_order)
-         VALUES (?, ?, ?, ?, ?, ?)`
-      );
-      for (const c of snapshot.checklists || []) {
-        insChk.run(c.id, c.projectId, c.templateName || 'Custom', c.label, c.completed ? 1 : 0, c.sortOrder || 1);
-      }
+      const check = upsert('checklist_items', ['id', 'project_id', 'template_name', 'label', 'completed', 'sort_order']);
+      for (const r of records('checklists')) check.run(r.id('id'), owner(r), r.text('templateName', 'Custom'), r.text('label'), r.flag('completed'), r.number('sortOrder', 0, 1e9, 1));
 
       this.db.exec('COMMIT');
       return {
@@ -833,8 +946,9 @@ export class CreatorDeskStore {
     }
   }
 
-  seedSampleStudio(): void {
-    if (this.listProjects().length > 0) return;
+  /** False when there are projects already; nothing is added then. */
+  seedSampleStudio(): boolean {
+    if (this.listProjects().length > 0) return false;
     const p1 = this.addProject({
       title: 'Building a Zero-Cloud Local AI Desk',
       platform: 'YouTube',
@@ -898,5 +1012,6 @@ export class CreatorDeskStore {
     const chk = this.listChecklistItems(p1.id);
     if (chk[0]) this.toggleChecklistItem(chk[0].id);
     if (chk[1]) this.toggleChecklistItem(chk[1].id);
+    return true;
   }
 }

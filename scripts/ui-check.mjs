@@ -1,15 +1,17 @@
 #!/usr/bin/env node
 /**
- * Real Headless Browser E2E Test for CreatorDesk v1.1.0
+ * Checks CreatorDesk in a real headless browser.
+ * node scripts/ui-check.mjs [--app <folder with src/>] [--shots]   EDGE_BIN=<path> selects another Chromium browser.
  * Uses built-in Node.js WebSocket + Chrome DevTools Protocol (zero npm dependencies).
  */
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { tmpdir } from 'node:os';
 import net from 'node:net';
 
 const repoRoot = resolve(import.meta.dirname, '..');
+const appRoot = process.argv.includes('--app') ? resolve(process.argv[process.argv.indexOf('--app') + 1]) : repoRoot;
+const shots = process.argv.includes('--shots');
 
 function findBrowser() {
   const candidates = [
@@ -110,13 +112,14 @@ async function main() {
   const browserBin = findBrowser();
   const appPort = await freePort();
   const cdpPort = await freePort();
-  const runId = `cd-e2e-${Date.now()}`;
-  const dataDir = join(tmpdir(), `${runId}-data`);
-  const profileDir = join(tmpdir(), `${runId}-edge`);
-  mkdirSync(dataDir, { recursive: true });
-  mkdirSync(profileDir, { recursive: true });
+  mkdirSync(join(repoRoot, 'releases'), { recursive: true });
+  const work = mkdtempSync(join(repoRoot, 'releases', 'ui-'));
+  const dataDir = join(work, 'data');
+  const profileDir = join(work, 'profile');
+  const downloads = join(work, 'downloads');
+  for (const dir of [dataDir, profileDir, downloads]) mkdirSync(dir);
 
-  const appProc = spawn(process.execPath, [join(repoRoot, 'src', 'server', 'index.ts'), '--port', String(appPort), '--data-dir', dataDir, '--seed-sample'], {
+  const appProc = spawn(process.execPath, [join(appRoot, 'src', 'server', 'index.ts'), '--port', String(appPort), '--data-dir', dataDir, '--seed-sample'], {
     stdio: 'ignore',
     windowsHide: true,
   });
@@ -147,61 +150,189 @@ async function main() {
     await cdp.send('Runtime.enable');
     await cdp.send('Log.enable');
 
-    // 1. Navigate & verify Kanban + Finance strip + Shots + Checklist render
+    const $ = (id) => `document.getElementById('${id}')`;
+    const click = (id) => cdp.eval(`${$(id)}.click()`);
+    const count = (selector, n) => cdp.waitFor(`document.querySelectorAll(${JSON.stringify(selector)}).length === ${n}`);
+    const text = (id, part) => cdp.waitFor(`${$(id)}.innerText.includes(${JSON.stringify(part)})`);
+    const state = async () => (await fetch(`http://127.0.0.1:${appPort}/api/state`)).json();
+    const key = async (k, code = k) => {
+      const more = k === ' ' ? { text: ' ' } : {};
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code, ...more });
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code });
+    };
+    /** Fills fields as a person would, so that the page hears of it. */
+    const fill = (form, values) => cdp.eval(`(() => {
+      const form = ${$(form)};
+      for (const [name, value] of Object.entries(${JSON.stringify(values)})) {
+        form.elements[name].value = value;
+        form.elements[name].dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    })()`);
+    const submit = (form) => cdp.eval(`${$(form)}.requestSubmit()`);
+    const answer = async (value) => {
+      await cdp.waitFor(`${$('askModal')}.open`);
+      await cdp.eval(`document.querySelector('#askButtons [data-answer="${value}"]').click()`);
+    };
+    const selected = () => cdp.eval(`document.querySelector('.k-card.active .k-title')?.textContent`);
+    async function shot(name) {
+      await cdp.waitFor(`${$('toast')}.classList.contains('hidden')`);
+      await sleep(300);
+      const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' });
+      writeFileSync(join(repoRoot, 'docs/screenshots', name), Buffer.from(data, 'base64'));
+    }
+
+    // 1. The sample studio
     await cdp.send('Page.navigate', { url: `http://127.0.0.1:${appPort}/` });
-    await cdp.waitFor(`document.querySelectorAll('.k-card').length >= 4`);
-    assert(true, 'Kanban renders 4+ seeded project cards');
+    await count('.k-card', 4);
+    const finText = await cdp.eval(`${$('financeStrip')}.innerText`);
+    assert(finText.includes('$1,650') && finText.includes('$1,475'), `Sums of the sample: ${finText}`);
+    await cdp.eval(`[...document.querySelectorAll('.k-card')].find((c) => c.innerText.includes('Zero-Cloud')).click()`);
+    if (shots) await shot('creatordesk-light-en.png');
 
-    const finText = await cdp.eval(`document.getElementById('financeStrip').innerText`);
-    assert(finText.includes('$1650') && finText.includes('$1475'), `Finance KPIs accurate: ${finText}`);
+    // 2. Teleprompter: the due words stand at the reading line, at any speed, and unsaved text is used
+    await fill('scriptForm', { hook: 'A hook that was never saved by hand' });
+    assert(await cdp.eval(`!${$('draftNote')}.classList.contains('hidden')`), 'Unsaved text is marked');
+    await click('btnTeleprompter');
+    await cdp.waitFor(`!${$('teleprompterOverlay')}.classList.contains('hidden') && document.querySelectorAll('.tp-cue').length === 4`);
+    assert(await cdp.eval(`document.querySelector('.tp-cue').innerText.includes('never saved')`), 'The teleprompter shows the text of the form');
+    const offset = () => cdp.eval(`(() => {
+      const line = ${$('tpGuide')}.getBoundingClientRect().top;
+      const box = document.querySelector('.tp-cue.active').getBoundingClientRect();
+      return line >= box.top - 3 && line <= box.bottom + 40;
+    })()`);
+    assert(await offset(), 'The first words start at the reading line');
+    await key('m', 'KeyM');
+    assert(await cdp.eval(`${$('tpContent')}.classList.contains('mirrored')`), 'M mirrors the text');
+    await key('m', 'KeyM');
+    for (let i = 0; i < 12; i++) await key('ArrowUp');
+    await cdp.waitFor(`${$('tpWpmVal')}.textContent === '260'`);
+    await key(' ', 'Space');
+    await cdp.waitFor(`document.querySelectorAll('.tp-cue')[1].classList.contains('active')`, 15000);
+    assert(await offset(), 'The active words stay at the reading line while it runs');
+    if (shots) await shot('creatordesk-teleprompter-en.png');
+    await key(' ', 'Space');
+    const stopped = await cdp.eval(`${$('tpStage')}.scrollTop`);
+    await sleep(400);
+    assert(await cdp.eval(`${$('tpStage')}.scrollTop`) === stopped, 'Space pauses');
+    const cue = await cdp.eval(`${$('tpActiveSection')}.textContent`);
+    await key('ArrowDown');
+    await cdp.waitFor(`${$('tpWpmVal')}.textContent === '250'`);
+    await sleep(200);
+    assert(await cdp.eval(`${$('tpActiveSection')}.textContent`) === cue, 'A new speed keeps the place in the script');
+    await key('Escape');
+    await cdp.waitFor(`${$('teleprompterOverlay')}.classList.contains('hidden') && !document.querySelector('[inert]')`);
 
-    // 2. Open Full-Screen Teleprompter Mode -> test WPM, Mirror, Play/Pause, Exit
-    await cdp.eval(`document.getElementById('btnTeleprompter').click()`);
-    await cdp.waitFor(`!document.getElementById('teleprompterOverlay').classList.contains('hidden') && document.querySelectorAll('.tp-cue').length >= 3`);
-    assert(true, 'Teleprompter studio overlay opened with parsed script cues');
+    // 3. Typed text survives other actions, a change of the project and of the language
+    await fill('scriptForm', { body: 'typed <b>and</b> not saved' });
+    await fill('shotForm', { description: 'Overhead light' });
+    const before = await cdp.eval(`document.querySelectorAll('[data-shot-toggle]').length`);
+    await submit('shotForm');
+    await count('[data-shot-toggle]', before + 1);
+    await cdp.eval(`[...document.querySelectorAll('.k-card')].find((c) => !c.classList.contains('active')).click()`);
+    await cdp.eval(`[...document.querySelectorAll('.k-card')].find((c) => c.innerText.includes('Zero-Cloud')).click()`);
+    assert(await cdp.eval(`${$('scriptForm')}.elements.body.value`) === 'typed <b>and</b> not saved', 'Unsaved text survives a redraw');
+    await submit('scriptForm');
+    await cdp.waitFor(`${$('draftNote')}.classList.contains('hidden')`);
+    assert((await state()).projects.some((p) => p.body === 'typed <b>and</b> not saved'), 'The script is saved');
 
-    await cdp.eval(`document.getElementById('tpBtnMirror').click()`);
-    const mirrored = await cdp.eval(`document.getElementById('tpContent').classList.contains('mirrored')`);
-    assert(mirrored === true, 'Teleprompter mirror mode toggled');
+    // 4. Checklist
+    const checks = await cdp.eval(`document.querySelectorAll('[data-chk-toggle]').length`);
+    await cdp.eval(`${$('chkTemplateSelect')}.value = 'Sponsored Video QC'`);
+    await click('btnApplyChecklist');
+    await count('[data-chk-toggle]', checks + 4);
+    assert(true, 'A checklist template is applied');
 
-    await cdp.eval(`document.getElementById('tpBtnPlay').click()`);
+    // 5. A new project and a promoted idea are selected, even while another platform is filtered
+    await cdp.eval(`document.querySelector('[data-platform="TikTok"]').click()`);
+    await count('.k-card', 1);
+    await click('btnNewProject');
+    await fill('newProjectForm', { title: 'My first video', platform: 'YouTube' });
+    await submit('newProjectForm');
+    await count('.k-card', 5);
+    assert(await selected() === 'My first video', `The new project is selected (${await selected()})`);
+    await cdp.eval(`document.querySelector('[data-platform="Instagram"]').click()`);
+    await cdp.eval(`[...document.querySelectorAll('#ideasList .list-row')].find((r) => r.innerText.includes('Turkish')).querySelector('[data-promote]').click()`);
+    await count('.k-card', 6);
+    assert((await selected()).startsWith('Turkish Subtitles'), `The promoted idea is selected (${await selected()})`);
+
+    // 6. Sponsors: two currencies stay apart; names cannot inject markup
+    await click('btnAddSponsor');
+    await fill('newSponsorForm', { brand: '<img src=x onerror=alert(1)>', deliverable: 'Mention', feeAmount: '500', currency: 'TRY', status: 'Paid' });
+    await submit('newSponsorForm');
+    await count('.finance-strip', 2);
+    assert(await cdp.eval(`${$('sponsorsList')}.querySelector('img') === null && ${$('sponsorsList')}.innerText.includes('<img')`), 'Names are shown as text');
+
+    // 7. Media: sizes are checked against the platform of the project
+    await click('btnAddMedia');
+    await fill('newMediaForm', { fileName: 'wide.png', widthPx: '1920', heightPx: '1080' });
+    await submit('newMediaForm');
+    await text('mediaList', 'Expected 9:16 vertical, got 1920x1080');
+    assert(true, 'A wide picture does not fit TikTok');
+
+    // 8. Deleting asks first
+    await click('btnDeleteProject');
+    await answer('');
+    await sleep(200);
+    assert((await state()).projects.length === 6, 'Cancel keeps the project');
+    await click('btnDeleteProject');
+    await answer('yes');
+    await count('.k-card', 5);
+    await text('ideasList', 'Turkish Subtitles');
+    assert(true, 'The idea of a deleted project returns');
+
+    // 9. Backup and restore through the page
+    await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads });
+    const backup = join(downloads, 'creatordesk-backup.zip');
+    await click('btnBackupZip');
+    for (let i = 0; i < 50 && !existsSync(backup); i++) await sleep(100);
+    assert(existsSync(backup), 'The backup is downloaded');
     await sleep(300);
-    await cdp.eval(`document.getElementById('tpBtnExit').click()`);
-    await cdp.waitFor(`document.getElementById('teleprompterOverlay').classList.contains('hidden')`);
-    assert(true, 'Teleprompter exited cleanly');
+    const chooseFile = async (file) => {
+      const { root } = await cdp.send('DOM.getDocument');
+      const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#restoreZipInput' });
+      await cdp.send('DOM.setFileInputFiles', { nodeId, files: [file] });
+    };
+    await click('btnDeleteProject');
+    await answer('yes');
+    await count('.k-card', 4);
+    await chooseFile(backup);
+    await answer('merge');
+    await count('.k-card', 5);
+    assert(true, 'Merge brings the deleted project back');
+    const broken = join(downloads, 'broken.zip');
+    writeFileSync(broken, 'this is no archive at all, only some text');
+    await chooseFile(broken);
+    await answer('replace');
+    await cdp.waitFor(`${$('toast')}.classList.contains('error')`);
+    assert((await state()).projects.length === 5, 'A broken backup is refused and changes nothing');
 
-    // 3. Add a new Shot in Shot-List & verify it renders
-    const shotsBefore = await cdp.eval(`document.querySelectorAll('[data-shot-toggle]').length`);
-    await cdp.eval(`(() => {
-      const f = document.getElementById('shotForm');
-      f.querySelector('[name="description"]').value = 'Overhead lighting B-Roll test';
-      f.requestSubmit();
-    })()`);
-    await cdp.waitFor(`document.querySelectorAll('[data-shot-toggle]').length === ${shotsBefore + 1}`);
-    assert(true, 'Shot-List item added live via UI');
-
-    // 4. Apply Sponsored Video QC checklist template
-    const chkBefore = await cdp.eval(`document.querySelectorAll('[data-chk-toggle]').length`);
-    await cdp.eval(`(() => {
-      const sel = document.getElementById('chkTemplateSelect');
-      sel.value = 'Sponsored Video QC';
-      document.getElementById('btnApplyChecklist').click();
-    })()`);
-    await cdp.waitFor(`document.querySelectorAll('[data-chk-toggle]').length > ${chkBefore}`);
-    assert(true, 'Publish checklist template applied live');
-
-    // 5. Toggle Language EN -> TR
-    await cdp.eval(`document.getElementById('btnLang').click()`);
+    // 10. Turkish, dark
+    await click('btnLang');
     await cdp.waitFor(`document.documentElement.lang === 'tr'`);
-    const trBtn = await cdp.eval(`document.getElementById('btnTeleprompter').textContent`);
-    assert(trBtn.includes('Teleprompter Modu'), `TR locale applied (${trBtn})`);
+    await click('btnTheme');
+    assert(await cdp.eval(`document.documentElement.dataset.theme`) === 'dark', 'The theme changes');
+    const english = ['Shot', 'Approved', 'Editing', 'Scripting', 'Save', 'Hook (', 'Impact', 'Expected', 'Add ', 'undefined'];
+    const shown = await cdp.eval(`(() => {
+      const copy = document.body.cloneNode(true);
+      copy.querySelectorAll('.k-title, .item-text, #sponsorsList strong, #sponsorsList .muted, #calendarList .grow, #ideasList strong, #mediaList strong, textarea, script').forEach((e) => e.remove());
+      return copy.textContent + [...document.querySelectorAll('[placeholder],[aria-label]')].filter((e) => !e.dataset.del && !e.dataset.sponsorStatus).map((e) => (e.placeholder ?? '') + ' ' + e.getAttribute('aria-label')).join(' ');
+    })()`);
+    assert(!english.some((w) => shown.includes(w)), `Nothing stays English in Turkish: ${english.filter((w) => shown.includes(w))}`);
+    if (shots) {
+      await cdp.eval(`[...document.querySelectorAll('.k-card')].find((c) => c.innerText.includes('Lighting')).click()`);
+      await cdp.eval(`document.querySelector('[data-id="' + ${JSON.stringify((await state()).sponsors.find((s) => s.brand.includes('<img')).id)} + '"]').click()`);
+      await answer('yes');
+      await count('.finance-strip', 1);
+      await shot('creatordesk-dark-tr.png');
+    }
 
-    // 6. Toggle Theme Light -> Dark
-    await cdp.eval(`document.getElementById('btnTheme').click()`);
-    const theme = await cdp.eval(`document.documentElement.getAttribute('data-theme')`);
-    assert(theme === 'dark', 'Theme toggled to dark');
+    for (const width of [1440, 1000, 390]) {
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+      assert(await cdp.eval(`document.documentElement.scrollWidth <= innerWidth + 1`), `Fits into ${width} px`);
+    }
 
-    // 7. Verify zero JS console/runtime errors
+    // Refused requests of the steps above are written to the console by the browser itself
+    cdp.errors = cdp.errors.filter((e) => !e.includes('status of 400'));
     assert(cdp.errors.length === 0, `Zero console/runtime errors (got: ${cdp.errors.join('; ')})`);
 
     console.log(`CREATORDESK_E2E_PASS: ${assertions} real headless browser assertions passed (0 JS errors).`);
@@ -210,8 +341,7 @@ async function main() {
     try { browserProc.kill(); } catch {}
     try { appProc.kill(); } catch {}
     await sleep(300);
-    try { rmSync(dataDir, { recursive: true, force: true }); } catch {}
-    try { rmSync(profileDir, { recursive: true, force: true }); } catch {}
+    rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 });
   }
 }
 

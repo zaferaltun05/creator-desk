@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Run unit and integration tests (51 tests)
+      - name: Run unit and integration tests
         run: npm test
       - name: Run real headless browser E2E UI check
         run: npm run e2e

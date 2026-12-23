@@ -1,8 +1,9 @@
 {
   "name": "creator-desk",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "type": "module",
+  "engines": { "node": ">=24" },
   "description": "Local-first content creator studio with Teleprompter, Shot-List & B-Roll checklists, Sponsorship/Revenue tracking, iCalendar (.ics) export, and verified ZIP backup/restore.",
   "scripts": {
     "start": "node src/server/index.ts",

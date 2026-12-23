@@ -27,15 +27,6 @@ export function clampWpm(wpm: number): number {
   return Math.max(80, Math.min(260, Math.round(wpm)));
 }
 
-export function computeScrollSpeedPxPerSec(wpm: number, fontSizePx = 42): number {
-  const safeWpm = clampWpm(wpm);
-  const safeFont = Math.max(24, Math.min(72, fontSizePx));
-  // Approx 8 words per line at 42px on 1000px stage; line-height ~1.55
-  const wordsPerLine = Math.max(4, (1000 / (safeFont * 0.58)) / 5.5);
-  const linesPerSec = (safeWpm / 60) / wordsPerLine;
-  return Math.round(linesPerSec * safeFont * 1.55 * 10) / 10;
-}
-
 export function parseScriptCues(project: Pick<ContentProject, 'id' | 'title' | 'hook' | 'body' | 'cta'>, wpm = 145): TeleprompterScript {
   const safeWpm = clampWpm(wpm);
   const rawCues: Array<{ section: CueSection; label: string; text: string }> = [];
@@ -49,21 +40,14 @@ export function parseScriptCues(project: Pick<ContentProject, 'id' | 'title' | '
     .map((p) => p.trim())
     .filter(Boolean);
 
+  // A header names everything up to the next one, whether text follows on its line or below it.
+  // The header itself is not spoken.
+  let section = '';
   bodyParas.forEach((para, idx) => {
-    const headerMatch = para.match(/^\[([^\]]+)\]\s*(.*)$/);
-    if (headerMatch) {
-      rawCues.push({
-        section: 'body',
-        label: headerMatch[1].trim().toUpperCase(),
-        text: (headerMatch[2] || headerMatch[1]).trim(),
-      });
-    } else {
-      rawCues.push({
-        section: 'body',
-        label: bodyParas.length > 1 ? `BODY ${idx + 1}` : 'BODY',
-        text: para,
-      });
-    }
+    const header = /^\[([^\]]+)\]\s*(.*)$/.exec(para);
+    if (header) section = header[1].trim().toUpperCase();
+    const text = header ? header[2].trim() : para;
+    if (text) rawCues.push({ section: 'body', label: section || (bodyParas.length > 1 ? `BODY ${idx + 1}` : 'BODY'), text });
   });
 
   if (project.cta.trim()) {

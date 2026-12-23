@@ -28,15 +28,15 @@
 |---|
 | ![CreatorDesk Dark TR](docs/screenshots/creatordesk-dark-tr.png) |
 
-## Key Features (v1.1.0)
+## Key Features
 
-- **Full-Screen Teleprompter Studio:** Parses `Hook`, `[Section]` Body cues, and `CTA` into timed blocks with adjustable WPM (`80–260`), font size (`28–64px`), beam-splitter **Mirror Mode** (`scaleX(-1)`), live elapsed/total timer, active section highlight, and keyboard shortcuts (`Space`, `↑`/`↓`, `M`, `R`, `Esc`).
+- **Full-Screen Teleprompter:** Turns hook, body and call to action into timed blocks; `[Section]` in the body names a block. Speed (`80–260` words per minute), font size (`28–64px`), mirror mode for beam-splitter glass, elapsed and total time, and keys (`Space`, `↑`/`↓`, `M`, `R`, `Esc`). The words that are due stay at the reading line, also after a change of speed.
 - **Shot-List & B-Roll Checklist:** Attach `A-Roll`, `B-Roll`, `Screen`, `Audio`, and `Overlay` shots directly to script sections with camera notes, durations, and completion progress.
-- **Sponsorships & Studio Revenue:** Manage brand deliverables (`Lead` -> `Contracted` -> `DraftSent` -> `Approved` -> `Paid`), fees, production expenses, due dates, and automatic Net Profit KPIs.
+- **Sponsorships & Revenue:** Deals from first contact to payment, with fees, expenses and due dates. Totals are kept for each currency; different currencies are never added up.
 - **Publish Checklist Templates:** One-click launch checklists (`YouTube 16:9 Launch`, `Short-Form Vertical`, `Sponsored Video QC`).
 - **Kanban Pipeline & Content Calendar:** 6-stage pipeline (`Idea` -> `Scripting` -> `Filming` -> `Editing` -> `Ready` -> `Published`), platform filters, ideas backlog promotion, and local media resolution/aspect-ratio spec checker.
-- **RFC 5545 `.ics` Calendar & Verified ZIP Backup/Restore:** Export scheduled projects & sponsor deadlines to any calendar app (`.ics`) or export/restore the entire studio via SHA-256 & CRC-32 verified `.zip` / `.json` backups.
-- **Zero Dependencies & Privacy-First:** Runs on Node.js 24+ (`node:sqlite`, `node:zlib`) on `127.0.0.1` with Host/Origin CSRF guards, EN/TR 100% key parity, and Light/Dark themes.
+- **Calendar File & Backup:** Exports dated projects and sponsor deadlines as `.ics`, the schedule as CSV, and the whole studio as a ZIP with a SHA-256 checksum. A restore replaces the studio or merges into it, and is refused as a whole if any record is damaged.
+- **Zero Dependencies & Local:** Runs on Node.js 24+ alone, on `127.0.0.1`, with Host and Origin checks. No account, no social media connection. English and Turkish, light and dark theme.
 
 ## Quick Start
 
@@ -44,16 +44,22 @@
 # Start local studio on http://127.0.0.1:43240 (with sample studio data)
 node src/server/index.ts --seed-sample
 
-# Run 51 unit & integration tests
+# Run the 74 unit and integration tests
 npm test
 
 # Run real headless Edge/Chrome browser E2E UI verification
 npm run e2e
 
-# Build portable release archive + SHA256SUMS.txt and run empty-dir smoke test
+# Build the portable archive + SHA256SUMS.txt and run empty-dir smoke test
 npm run package
 npm run smoke
 ```
+
+Your data is stored in the `data` folder next to the program; `--data-dir <folder>` selects another one.
+
+## Limits
+
+Nothing is published or uploaded, and videos are not converted. See [Known Limitations](docs/KNOWN_LIMITATIONS.md).
 
 ## License
 
