@@ -35,6 +35,8 @@
 
 ## Hızlı Başlangıç
 
+**İndirme:** Taşınabilir ZIP ve `SHA256SUMS.txt` dosyası [sürümler sayfasında](https://github.com/zaferaltun05/creator-desk/releases/latest). ZIP'i açın ve o klasörde `node src/server/index.ts` yazın. Yalnızca Node.js 24 veya üstü gerekir.
+
 ```bash
 # Örnek stüdyo verisiyle yerel sunucuyu başlat (http://127.0.0.1:43240)
 node src/server/index.ts --seed-sample

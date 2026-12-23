@@ -40,6 +40,8 @@
 
 ## Quick Start
 
+**Download:** the portable ZIP and its `SHA256SUMS.txt` are on the [releases page](https://github.com/zaferaltun05/creator-desk/releases/latest). Unpack it and run `node src/server/index.ts` in that folder. Node.js 24 or newer is needed, and nothing else.
+
 ```bash
 # Start local studio on http://127.0.0.1:43240 (with sample studio data)
 node src/server/index.ts --seed-sample
