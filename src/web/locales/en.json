@@ -1,0 +1,22 @@
+{
+  "appTitle": "CreatorDesk",
+  "appSubtitle": "Editorial Storyboard · Local Content Calendar, Scripts & Media Studio",
+  "themeLight": "Light",
+  "themeDark": "Dark",
+  "btnExportCsv": "Export CSV",
+  "btnSeedSample": "Load Sample Studio",
+  "btnNewProject": "+ New Project",
+  "kanbanTitle": "Production Pipeline (Kanban)",
+  "calendarTitle": "Content Calendar",
+  "ideasTitle": "Ideas Backlog",
+  "btnAddIdea": "+ Add Idea",
+  "btnPromote": "Promote -> Project",
+  "scriptTitle": "Script & Prompt Workspace",
+  "mediaTitle": "Local Media & Platform Spec Checker",
+  "templatesTitle": "Prompt & Description Templates",
+  "btnSaveScript": "Save Script",
+  "btnAdvanceStage": "Advance Stage ->",
+  "btnCancel": "Cancel",
+  "btnCreate": "Create",
+  "emptyProjects": "No projects yet. Click '+ New Project' or 'Load Sample Studio'."
+}

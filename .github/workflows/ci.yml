@@ -1,0 +1,22 @@
+name: CreatorDesk CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test-and-smoke:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Run unit and integration tests
+        run: npm test
+      - name: Build portable package
+        run: npm run package
+      - name: Smoke test unpacked package
+        run: npm run smoke

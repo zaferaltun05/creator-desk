@@ -1,0 +1,13 @@
+{
+  "name": "creator-desk",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Local-first content creator studio for calendars, ideas, scripts, prompts, media specs, and Kanban production tracking.",
+  "scripts": {
+    "start": "node src/server/index.ts",
+    "test": "node --test tests/creatordesk.test.ts",
+    "package": "node scripts/package.mjs",
+    "smoke": "node scripts/smoke-package.mjs"
+  }
+}

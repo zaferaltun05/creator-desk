@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="CreatorDesk Icon">
+  <rect width="32" height="32" rx="7" fill="#241D1A"/>
+  <rect x="6" y="11" width="20" height="15" rx="2" fill="#FBF7F4" stroke="#B83B28" stroke-width="1.6"/>
+  <path d="M6 11L9 6H26L23 11H6Z" fill="#B83B28"/>
+</svg>

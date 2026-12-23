@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CreatorDesk — Editorial Storyboard</title>
+  <link rel="icon" type="image/svg+xml" href="/logo.svg" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="/logo.svg" alt="CreatorDesk Logo" class="brand-logo" />
+      <div>
+        <h1 data-i18n="appTitle">CreatorDesk</h1>
+        <p class="subtitle" data-i18n="appSubtitle">Editorial Storyboard · Local Content Calendar, Scripts & Media Studio</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button id="btnSeedSample" class="btn btn-secondary" data-i18n="btnSeedSample">Load Sample Studio</button>
+      <a href="/api/export.csv" download class="btn btn-secondary" data-i18n="btnExportCsv">Export CSV</a>
+      <button id="btnNewProject" class="btn btn-primary" data-i18n="btnNewProject">+ New Project</button>
+      <div class="pill-group">
+        <button id="btnLang" class="btn-pill">EN</button>
+        <button id="btnTheme" class="btn-pill" data-i18n="themeLight">Light</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+
+  <section class="kanban-section">
+    <div class="section-head">
+      <h2 data-i18n="kanbanTitle">Production Pipeline (Kanban)</h2>
+      <div id="platformFilters" class="filter-pills">
+        <button class="pill-filter active" data-platform="">All</button>
+        <button class="pill-filter" data-platform="YouTube">YouTube</button>
+        <button class="pill-filter" data-platform="TikTok">TikTok</button>
+        <button class="pill-filter" data-platform="Instagram">Instagram</button>
+      </div>
+    </div>
+    <div id="kanbanBoard" class="kanban-grid"></div>
+  </section>
+
+  <main class="lower-grid">
+    <section class="card">
+      <div class="section-head">
+        <h2 data-i18n="scriptTitle">Script & Prompt Workspace</h2>
+        <span id="scriptStats" class="mono muted"></span>
+      </div>
+      <div id="scriptWorkspace"></div>
+    </section>
+
+    <section class="card">
+      <div class="section-head">
+        <h2 data-i18n="calendarTitle">Content Calendar</h2>
+      </div>
+      <div id="calendarList" class="stack-list"></div>
+
+      <div class="section-head" style="margin-top:16px">
+        <h2 data-i18n="ideasTitle">Ideas Backlog</h2>
+        <button id="btnAddIdea" class="btn-link" data-i18n="btnAddIdea">+ Add Idea</button>
+      </div>
+      <div id="ideasList" class="stack-list"></div>
+
+      <div class="section-head" style="margin-top:16px">
+        <h2 data-i18n="mediaTitle">Local Media & Platform Spec Checker</h2>
+      </div>
+      <div id="mediaList" class="stack-list"></div>
+    </section>
+  </main>
+
+  <dialog id="newProjectModal" class="modal">
+    <form id="newProjectForm" class="modal-card">
+      <h3 data-i18n="btnNewProject">+ New Project</h3>
+      <label><span>Title</span><input name="title" required placeholder="Studio Lighting Guide" /></label>
+      <div class="grid-2">
+        <label>
+          <span>Platform</span>
+          <select name="platform">
+            <option>YouTube</option>
+            <option>TikTok</option>
+            <option>Instagram</option>
+          </select>
+        </label>
+        <label><span>Scheduled Date</span><input name="scheduledDate" type="date" value="2026-12-30" /></label>
+      </div>
+      <label><span>Hook</span><textarea name="hook" rows="2"></textarea></label>
+      <div class="modal-actions">
+        <button type="button" id="btnCancelProject" class="btn btn-secondary" data-i18n="btnCancel">Cancel</button>
+        <button type="submit" class="btn btn-primary" data-i18n="btnCreate">Create</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="newIdeaModal" class="modal">
+    <form id="newIdeaForm" class="modal-card">
+      <h3 data-i18n="btnAddIdea">+ Add Idea</h3>
+      <label><span>Idea Title</span><input name="title" required /></label>
+      <label>
+        <span>Platform</span>
+        <select name="platform"><option>YouTube</option><option>TikTok</option><option>Instagram</option></select>
+      </label>
+      <label><span>Hook Note</span><textarea name="hookNote" rows="2"></textarea></label>
+      <div class="modal-actions">
+        <button type="button" id="btnCancelIdea" class="btn btn-secondary" data-i18n="btnCancel">Cancel</button>
+        <button type="submit" class="btn btn-primary" data-i18n="btnCreate">Create</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/app.js"></script>
+</body>
+</html>

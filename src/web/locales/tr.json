@@ -1,0 +1,22 @@
+{
+  "appTitle": "CreatorDesk",
+  "appSubtitle": "Editöryal Storyboard · Yerel İçerik Takvimi, Senaryo ve Medya Merkezi",
+  "themeLight": "Açık",
+  "themeDark": "Koyu",
+  "btnExportCsv": "CSV Dışa Aktar",
+  "btnSeedSample": "Örnek Stüdyo Yükle",
+  "btnNewProject": "+ Yeni Proje",
+  "kanbanTitle": "Üretim Aşamaları (Kanban)",
+  "calendarTitle": "İçerik Takvimi",
+  "ideasTitle": "Fikir Havuzu",
+  "btnAddIdea": "+ Fikir Ekle",
+  "btnPromote": "Projeye Dönüştür ->",
+  "scriptTitle": "Senaryo ve Prompt Çalışma Alanı",
+  "mediaTitle": "Yerel Medya ve Platform Ölçü Denetimi",
+  "templatesTitle": "Prompt ve Açıklama Şablonları",
+  "btnSaveScript": "Senaryoyu Kaydet",
+  "btnAdvanceStage": "Sonraki Aşamaya Geç ->",
+  "btnCancel": "İptal",
+  "btnCreate": "Oluştur",
+  "emptyProjects": "Henüz proje yok. '+ Yeni Proje' veya 'Örnek Stüdyo Yükle' düğmesine basın."
+}

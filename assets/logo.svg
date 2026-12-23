@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="CreatorDesk Editorial Storyboard Logo">
+  <rect width="64" height="64" rx="14" fill="#241D1A"/>
+  <rect x="12" y="22" width="40" height="30" rx="4" fill="#FBF7F4" stroke="#B83B28" stroke-width="2.4"/>
+  <path d="M12 22L18 12H52L46 22H12Z" fill="#B83B28"/>
+  <line x1="23" y1="12" x2="18" y2="22" stroke="#FBF7F4" stroke-width="2.4"/>
+  <line x1="35" y1="12" x2="30" y2="22" stroke="#FBF7F4" stroke-width="2.4"/>
+  <rect x="17" y="28" width="12" height="8" rx="1.5" fill="#E8DDD4"/>
+  <rect x="33" y="28" width="14" height="8" rx="1.5" fill="#4B6B32" fill-opacity="0.25" stroke="#4B6B32" stroke-width="1.4"/>
+  <rect x="17" y="40" width="30" height="6" rx="1.5" fill="#E8DDD4"/>
+</svg>
