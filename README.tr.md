@@ -56,6 +56,10 @@ Verileriniz programın yanındaki `data` klasöründe durur; `--data-dir <klasö
 
 Hiçbir şey yayımlanmaz veya yüklenmez, video dönüştürülmez. Ayrıntılar: [Bilinen Sınırlar](docs/KNOWN_LIMITATIONS.md).
 
+## Nasıl geliştirildi?
+
+CreatorDesk, insan yönlendirmesiyle yapay zekâ kodlama ajanları (Claude Code ve Antigravity) kullanılarak geliştirildi. İnceleme notları: [docs/REVIEW.md](docs/REVIEW.md).
+
 ## Lisans
 
 MIT — ayrıntılar için [LICENSE](LICENSE).

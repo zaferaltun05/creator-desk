@@ -61,6 +61,10 @@ Your data is stored in the `data` folder next to the program; `--data-dir <folde
 
 Nothing is published or uploaded, and videos are not converted. See [Known Limitations](docs/KNOWN_LIMITATIONS.md).
 
+## How it was made
+
+CreatorDesk was developed with AI coding agents (Claude Code and Antigravity) under human direction. The review notes are in [docs/REVIEW.md](docs/REVIEW.md).
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
